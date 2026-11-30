@@ -1,6 +1,6 @@
 # Externe Datenbereitstellung — Vorschlag
 
-**Status:** A/B/C umgesetzt (Iteration spec-18), D offen · **Stand:** 2026-11-30
+**Status:** A/B/C umgesetzt und live (Iteration spec-18), D offen · **Stand:** 2026-11-30
 **Anlass:** Anfrage von Manuel Marmillod (wetter-uesslingen.ch, Üsslingen TG/Schweiz) vom 2026-11-30,
 die aktuellen Messwerte von wetter.nurzen.de auf seiner Europakarte anzeigen zu dürfen.
 
@@ -327,7 +327,7 @@ Teil D (`/daten`), und das Deployment.
 >
 > **3. Webcam:** Eine Webcam betreiben wir derzeit nicht — da muss ich Sie leider enttäuschen.
 >
-> Die URLs sind in den nächsten Tagen erreichbar; ich melde mich kurz, sobald sie live sind. Falls
+> Die drei URLs sind ab sofort erreichbar. Falls
 > Sie ein anderes Format oder zusätzliche Größen brauchen (UV, Sonnenstunden, Taupunkt,
 > Evapotranspiration und einiges mehr liegen vor), sagen Sie einfach Bescheid.
 >
