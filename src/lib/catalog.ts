@@ -111,12 +111,15 @@ const BASE_CATALOG: CatalogEntry[] = [
   entry("indoor_humidity", "luftfeuchte_innen", "%", "Luftfeuchte (innen)", ["innenfeuchte", "indoor humidity", "luftfeuchte innen"], "mean", "1h", "line", "feuchte"),
 
   // ── Wind ────────────────────────────────────────────────────────────────
-  // Wind speed/gust are m/s (feed runs WeeWX unit_system METRICWX; the InfluxDB
-  // `_measurement`/HA unit label "km/h" is stale — values are m/s throughout history).
-  entry("wind_speed", "windgeschwindigkeit", "m/s", "Windgeschwindigkeit", ["wind", "windgeschwindigkeit", "wind speed", "windstärke", "windstaerke"], "mean", "1h", "windrose", "wind"),
-  entry("wind_gust", "boengeschwindigkeit", "m/s", "Windböen", ["böen", "boeen", "gust", "wind gust", "windböen", "windboeen", "böengeschwindigkeit", "boengeschwindigkeit"], "max", "1h", "line", "wind"),
-  // Calendar-day peak gust (+ _zeitpunkt state) — Extension 1.4.0, forward-only. m/s.
-  entry("wind_gust_daily_max", "boengeschwindigkeit_tagesmaximum", "m/s", "Tages-Böenmaximum", ["stärkste böe", "staerkste boee", "böenmaximum", "boeenmaximum", "sturm", "peak gust", "max gust"], "max", "1d", "bars", "wind"),
+  // Wind speed/gust are km/h — the InfluxDB `_measurement` / HA unit label is
+  // CORRECT. These carried `m/s` from spec-12 (2026-07-06) until 2026-12-01 on
+  // the false premise that the label was stale; nothing ever converted, so the
+  // numbers were km/h all along and only the label lied. Proof: raw values are
+  // exact multiples of 0.1609344 = 0.1 mph in km/h. See public-format.ts.
+  entry("wind_speed", "windgeschwindigkeit", "km/h", "Windgeschwindigkeit", ["wind", "windgeschwindigkeit", "wind speed", "windstärke", "windstaerke"], "mean", "1h", "windrose", "wind"),
+  entry("wind_gust", "boengeschwindigkeit", "km/h", "Windböen", ["böen", "boeen", "gust", "wind gust", "windböen", "windboeen", "böengeschwindigkeit", "boengeschwindigkeit"], "max", "1h", "line", "wind"),
+  // Calendar-day peak gust (+ _zeitpunkt state) — Extension 1.4.0, forward-only. km/h.
+  entry("wind_gust_daily_max", "boengeschwindigkeit_tagesmaximum", "km/h", "Tages-Böenmaximum", ["stärkste böe", "staerkste boee", "böenmaximum", "boeenmaximum", "sturm", "peak gust", "max gust"], "max", "1d", "bars", "wind"),
   entry("wind_direction", "windrichtung", "°", "Windrichtung", ["windrichtung", "richtung", "wind direction"], "mean", "1h", "windrose", "wind"),
   entry("wind_gust_direction", "boenrichtung", "°", "Windböen-Richtung", ["böenrichtung", "boeenrichtung", "boenrichtung", "gust direction"], "mean", "1h", "windrose", "wind"),
   entry("wind_run", "windweg", "km", "Windweg (Tag)", ["windweg", "wind run"], "max", "1d", "bars", "wind"),
@@ -168,7 +171,9 @@ const BASE_CATALOG: CatalogEntry[] = [
  * path: the 18 h extremes → the backfilled calendar-day extremes. Deliberately none for
  * rain_1h/rain_24h (rainfall is an accumulator that the answer and heatmap paths don't read
  * via difference+sum) and none for wind_gust_daily_max (the raw gust series still carries
- * unfiltered outliers, e.g. 60.5 m/s in 2022).
+ * unfiltered outliers, e.g. 60.5 in 2022 — which, read correctly as km/h, is an
+ * ordinary strong gust and no outlier at all; the filter rationale predates the
+ * 2026-12-01 unit correction and should be revisited).
  */
 export const HISTORY_DEPTH: Record<string, Pick<CatalogEntry, "historyFrom" | "historyFallback">> = {
   rainfall: { historyFrom: "2021-11-30" },

@@ -147,6 +147,11 @@ Vergleichs-Overlay, adaptives Downsampling, Wetterlage-Narrativ.
 
 ### Umsetzungsstand P1–P3 — ✅ vollständig (2026-07-07)
 - **P1:** Trockenperiode-KPI · Sonnenstunden-KPI+Karte · Wasserbilanz · Wind→m/s · Letzter-Schauer-KPI (+State-Feld-Lesepfad). Alle gebaut, Gate grün, live + Browser-e2e verifiziert.
+  > **Korrektur 01.12.2026:** „Wind→m/s" war ein Irrtum und ist zurückgenommen. Die Werte sind
+  > km/h, das InfluxDB-/HA-Label war immer richtig — umgerechnet wurde hier ohnehin nie, nur
+  > umbenannt. Seither trug der Katalog fünf Monate lang ein falsches Einheitenschild, und die
+  > Windrosen-Klassen sowie die Gauge-Skala waren auf m/s kalibriert. Beleg und Richtigstellung
+  > in `src/lib/public-format.ts` und `docs/iterations/2026-11-30_spec-18_…md`.
 - **P2:** Sonnenschein-% (SunCalc, Tageslänge server-seitig) · Regen (Woche)/(Monat)-KPIs (native `regen_woche/-monat`, gegen `regen_tag` gegengeprüft: 30,2 ≈ 29,9 mm) · Tages-Extrema-Chart „Tageshoch & -tief" (`aussentemperatur_tagesmaximum/-minimum`, Katalog + Karte).
 - **P3:** Sturm-Log „Stärkste Böen je Tag" (`boengeschwindigkeit_tagesmaximum`, Extension 1.4.0 live) · Stations-Health-Pill „Station Online/Offline" (`verbindung`, State + `text`/`ok` an KennwertValue).
 - **Bewusst ausgelassen (begründet):** Wind-Kompass-Enum (`degreesToCompass` liefert dasselbe — reine Redundanz); `evapotranspiration_intervall` im generischen Katalog (historisch ~29× überabgetastet → Summen-Falle; wird nur bespoke in der Wasserbilanz genutzt); nativer Monatsregen-Chart (die bestehende `rainfall`-Summen-Karte hat volle Historie und ist besser). Die neuen `*_tages*`-Charts sind vorwärts-only und **wachsen** ab Juli 2026.

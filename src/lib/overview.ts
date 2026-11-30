@@ -48,7 +48,7 @@ export interface DayStats {
   tempMean: number | null;
   /** Correct daily rain total in mm (dayrain accumulator's daily max). */
   rainMm: number | null;
-  /** Strongest wind gust of the day (m/s). */
+  /** Strongest wind gust of the day (km/h). */
   windGustMax: number | null;
   /** Peak solar radiation of the day (W/m²) — a proxy for how sunny it was. */
   solarMax: number | null;

@@ -296,7 +296,7 @@ export const PERMANENT_GROUPS: PermanentGroup[] = [
           ],
         },
         caption:
-          "Stärkste Windböe je Kalendertag (m/s) — macht Sturmtage auf einen Blick sichtbar. Neue Serie ab Juli 2026 (wächst mit).",
+          "Stärkste Windböe je Kalendertag (km/h) — macht Sturmtage auf einen Blick sichtbar. Neue Serie ab Juli 2026 (wächst mit).",
       },
     ],
   },

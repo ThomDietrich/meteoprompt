@@ -34,8 +34,8 @@
 | Außentemperatur | `aussentemperatur_tagesmittel` · `_tagesmaximum_hist` · `_tagesminimum_hist` | °C |
 | Luftfeuchte | `luftfeuchte_tagesmittel` · `_tagesmaximum` · `_tagesminimum` | % |
 | Luftdruck (QFF) | `luftdruck_meereshohe_qff_tagesmittel` · `_tagesmaximum` · `_tagesminimum` | hPa |
-| Windgeschwindigkeit | `windgeschwindigkeit_tagesmittel` · `_tagesmaximum` | m/s |
-| Böen | `boengeschwindigkeit_tagesmaximum` (s. §2) | m/s |
+| Windgeschwindigkeit | `windgeschwindigkeit_tagesmittel` · `_tagesmaximum` | km/h |
+| Böen | `boengeschwindigkeit_tagesmaximum` (s. §2) | km/h |
 | Sonnenstrahlung | `sonnenstrahlung_tagesmittel` · `_tagesmaximum` | W/m² |
 
 > **Hinweis zur Namenskollision:** Es gibt bereits `aussentemperatur_tagesmaximum/-minimum`
@@ -59,7 +59,7 @@ Symmetrisch zu den Temp-Extrema, fehlt aktuell komplett:
 
 | entity_id | Feld | Einheit | Semantik |
 |---|---|---|---|
-| `garten_ventus_w830_boengeschwindigkeit_tagesmaximum` | value | m/s | stärkste Böe des Kalendertags |
+| `garten_ventus_w830_boengeschwindigkeit_tagesmaximum` | value | km/h | stärkste Böe des Kalendertags |
 | `garten_ventus_w830_boengeschwindigkeit_tagesmaximum_zeitpunkt` | state | ISO-Zeit | Uhrzeit der stärksten Böe |
 
 Idealerweise **mit Historie** (aus `archive_day_windGust`), damit ein „Sturm-Log / stärkste Böen

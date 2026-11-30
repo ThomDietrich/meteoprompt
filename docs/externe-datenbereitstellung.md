@@ -92,7 +92,7 @@ Wer das einmal parst, muss nie nachfragen.
   "suggested_poll_interval_s": 300,
   "stale_after_s": 1800,
   "online": true,
-  "units": { "temperature": "°C", "wind_speed": "m/s", "pressure_qff": "hPa", /* … */ },
+  "units": { "temperature": "°C", "wind_speed": "km/h", "pressure_qff": "hPa", /* … */ },
   "current": {
     "temperature": 1.2, "apparent_temperature": -0.9, "dew_point": 1,
     "heat_index": 1.2, "humidex": 1.2, "wind_chill": 1.2,
@@ -172,7 +172,7 @@ vorhandenen Serien ableitbar, keine neue Sensorik nötig.
 | 11 | Luftdruck (Meereshöhe) | `barometer` (QFF) — **nicht** `pressure` (QFE) |
 | 12 | Windrichtung Kompass | aus `wind_direction`, englische 16-Punkt-Abkürzung |
 | 13 | Beaufort | berechnet aus `wind_speed` |
-| 14–17 | Einheitenkennungen | `km/h` (bzw. `m/s`), `C`, `hPa`, `mm` |
+| 14–17 | Einheitenkennungen | `km/h`, `C`, `hPa`, `mm` — ohne Umrechnung, der Feed ist km/h |
 | 18 | Windweg heute | `wind_run` — **Summe** der Intervallwerte, nicht deren Maximum |
 | 19 | Druck-Trend 3 h | aktueller Wert minus Messung von vor 3 h |
 | 20 | Regen Monat | vorhandene `rainMonth`-Logik |
@@ -205,12 +205,15 @@ vorhandenen Serien ableitbar, keine neue Sensorik nötig.
 
 **Zwei Fallstricke, die unbedingt in die Umsetzung müssen:**
 
-1. **Wind ist bei uns m/s, nicht km/h.** Die InfluxDB-/HA-Einheitenkennung „km/h" ist veraltet, die
-   Werte sind durchgängig m/s (WeeWX `METRICWX`). Seine eigene Datei deklariert `km/h`. Also:
-   entweder umrechnen (×3.6) und `km/h` in Feld 14 schreiben, oder m/s lassen und `m/s`
-   deklarieren. **Empfehlung: umrechnen auf km/h**, weil das für eine Karte im deutschsprachigen
-   Raum die erwartete Einheit ist und sein Parser das Feld ohnehin ausliest. Im JSON bleibt m/s mit
-   expliziter `units`-Angabe.
+1. **Wind ist km/h — und die Einheitenkennung in InfluxDB/HA ist richtig.** Dieser Punkt stand
+   hier bis zum 01.12.2026 genau andersherum, und die erste Fassung der Endpunkte hat deshalb
+   einen Tag lang Windwerte mit Faktor 3,6 zu hoch ausgeliefert. Korrigiert und belegt: die
+   Rohwerte sind exakte Vielfache von 0,1609344 — das ist 0,1 mph in km/h, die Konsole meldet in
+   0,2-mph-Schritten. Ein Tageswindweg (9,83 km am 29.11. bei Mittelwind 0,621) passt zu km/h,
+   nicht zu m/s (das verlangte 53,7 km). Und die Tagesmittel laufen über den Wechsel der
+   Rasterung im Juli 2026 ohne Sprung durch, die Historie ist also durchgängig km/h. **Es wird
+   nirgends umgerechnet**: Feld 14 deklariert `km/h`, das JSON ebenso. Nur die Beaufort-Stufe
+   (Feld 13) rechnet intern nach m/s, weil ihre Skala so definiert ist.
 2. **Luftdruck: QFF, nicht QFE.** Unsere Kennwert-Kachel „Luftdruck" zeigt `pressure` = QFE
    (Stationsdruck). Für eine Karte, die mit amtlichen Messnetzen verglichen wird, ist der auf
    Meereshöhe reduzierte Wert (`barometer`, QFF) der richtige — sonst steht unsere Station dort

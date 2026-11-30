@@ -9,7 +9,7 @@ import {
   compass16En,
   isOnline,
   isoOrNull,
-  msToKmh,
+  kmhToMs,
   realtimeDate,
   realtimeHhMm,
   realtimeTime,
@@ -90,8 +90,8 @@ function fullObservation(): PublicObservation {
     humidex: r(5.2),
     windChill: r(4.8),
     humidity: r(93),
-    windSpeed: r(1), // m/s → 3.6 km/h
-    windGust: r(2), // m/s → 7.2 km/h
+    windSpeed: r(1), // km/h — published as-is, no conversion
+    windGust: r(2), // km/h
     windDirection: r(25),
     windRun: r(102.6),
     pressureQff: r(1024.7),
@@ -134,10 +134,11 @@ const STATION: StationMeta = {
 // ── Unit + representation helpers ───────────────────────────────────────────
 
 describe("unit helpers", () => {
-  it("converts m/s to km/h and keeps null null", () => {
-    expect(msToKmh(1)).toBeCloseTo(3.6);
-    expect(msToKmh(0)).toBe(0);
-    expect(msToKmh(null)).toBeNull();
+  it("converts km/h to m/s and keeps null null", () => {
+    // Only used to feed the Beaufort lookup; nothing we publish is in m/s.
+    expect(kmhToMs(3.6)).toBeCloseTo(1);
+    expect(kmhToMs(0)).toBe(0);
+    expect(kmhToMs(null)).toBeNull();
   });
 
   it("maps degrees to the ENGLISH 16-point compass Cumulus consumers expect", () => {
@@ -227,12 +228,15 @@ describe("buildRealtimeTxt (Cumulus layout)", () => {
     expect(at(3)).toBe("5.4"); // temperature
     expect(at(4)).toBe("93"); // humidity, no decimals
     expect(at(5)).toBe("4.3"); // dew point
-    expect(at(6)).toBe("3.6"); // 1 m/s → km/h
-    expect(at(7)).toBe("3.6");
+    // REGRESSION (2026-12-01): the feed is already km/h. Multiplying by 3.6
+    // here published wind 3.6x too high for a day. The raw reading goes out
+    // unchanged, and field 14 declares km/h.
+    expect(at(6)).toBe("1.0");
+    expect(at(7)).toBe("1.0");
     expect(at(8)).toBe("25"); // bearing
     expect(at(11)).toBe("1024.7"); // QFF, NOT the station-level QFE
     expect(at(12)).toBe("NNE");
-    expect(at(13)).toBe("1"); // Beaufort for 1 m/s
+    expect(at(13)).toBe("0"); // 1 km/h = 0.28 m/s → force 0
     expect(at(14)).toBe("km/h");
     expect(at(15)).toBe("C");
     expect(at(16)).toBe("hPa");
@@ -243,14 +247,14 @@ describe("buildRealtimeTxt (Cumulus layout)", () => {
     expect(at(28)).toBe("14:50");
     expect(at(29)).toBe("1.6"); // today's low
     expect(at(30)).toBe("00:05");
-    expect(at(31)).toBe("10.8"); // 3 m/s → km/h
-    expect(at(33)).toBe("18.0"); // gust 5 m/s → km/h
+    expect(at(31)).toBe("3.0"); // today's peak wind, km/h as stored
+    expect(at(33)).toBe("5.0"); // today's peak gust, km/h as stored
     expect(at(34)).toBe("15:52");
     expect(at(35)).toBe("1026.0");
     expect(at(37)).toBe("1021.1");
     expect(at(39)).toBe("1.9.4"); // layout marker, as WeeWX crt emits
     expect(at(40)).toBe("1099");
-    expect(at(41)).toBe("7.2"); // latest gust 2 m/s → km/h
+    expect(at(41)).toBe("2.0"); // latest gust, km/h as stored
     expect(at(45)).toBe("0.12"); // ET, two decimals
     expect(at(52)).toBe("NNE");
     expect(at(53)).toBe("138"); // cloud base
@@ -332,7 +336,8 @@ describe("buildCurrentJson", () => {
     expect(payload.observed_at).toBe(T);
     expect(payload.generated_at).toBe(NOW.toISOString());
     expect(payload.online).toBe(true);
-    expect(payload.units.wind_speed).toBe("m/s"); // JSON keeps SI, unlike the txt
+    expect(payload.units.wind_speed).toBe("km/h");
+    expect(payload.units.wind_gust).toBe("km/h");
     expect(payload.units.pressure_qff).toBe("hPa");
     expect(payload.license.name).toBe("CC BY 4.0");
     expect(payload.license.attribution).toContain("Teststation");
@@ -379,7 +384,7 @@ describe("buildCurrentJson", () => {
   });
 
   it("rounds away the false precision of unit conversion", () => {
-    // What WeeWX/HA actually store after converting °F→°C, in→mm, mph→m/s.
+    // What WeeWX/HA actually store after converting °F→°C, in→mm, mph→km/h.
     const noisy: PublicObservation = {
       ...fullObservation(),
       temperature: r(1.2222222222222239),
@@ -663,5 +668,59 @@ describe("conditional requests", () => {
       null,
     );
     expect(res.headers.get("Last-Modified")).toBeNull();
+  });
+});
+
+// ── Wind unit — regression for the 2026-12-01 correction ────────────────────
+
+describe("wind unit: the feed stores km/h, never m/s", () => {
+  // 1.8 mph as the feed stores it: 1.8 × 1.609344. Every raw wind value sits on
+  // this 0.1-mph-in-km/h grid, which is what proves the stored number is km/h —
+  // in m/s the same console step would be 0.0894, not 0.1609344.
+  const RAW = 2.8968192;
+
+  const windy = (): PublicObservation => ({
+    ...fullObservation(),
+    windSpeed: r(RAW),
+    windGust: r(RAW),
+    today: {
+      ...fullObservation().today,
+      windSpeedMax: { value: RAW, at: T },
+      windGustMax: { value: RAW, at: T },
+    },
+  });
+
+  it("labels JSON km/h and publishes the reading unchanged", () => {
+    const payload = buildCurrentJson(
+      windy(),
+      STATION,
+      licenseMeta(STATION),
+      NOW,
+    ) as Record<string, any>;
+    expect(payload.units.wind_speed).toBe("km/h");
+    expect(payload.units.wind_gust).toBe("km/h");
+    // 2.9, not 10.4: no 3.6 factor anywhere on the way out.
+    expect(payload.current.wind_speed).toBe(2.9);
+    expect(payload.current.wind_gust).toBe(2.9);
+  });
+
+  it("writes every realtime.txt wind field without the 3.6 factor", () => {
+    const f = buildRealtimeTxt(windy(), STATION, NOW).trimEnd().split(" ");
+    const at = (n: number) => f[n - 1];
+    expect(at(6)).toBe("2.9"); // wind speed
+    expect(at(7)).toBe("2.9"); // latest wind
+    expect(at(14)).toBe("km/h"); // and the file says so
+    expect(at(31)).toBe("2.9"); // today's peak wind
+    expect(at(33)).toBe("2.9"); // today's peak gust
+    expect(at(41)).toBe("2.9"); // latest gust
+  });
+
+  it("converts to m/s for the Beaufort lookup, whose scale is metric", () => {
+    // 20 km/h = 5.56 m/s → force 4. Feeding the km/h number straight into the
+    // m/s scale would have yielded force 8 — the bug this test pins down.
+    const obs: PublicObservation = { ...fullObservation(), windSpeed: r(20) };
+    const f = buildRealtimeTxt(obs, STATION, NOW).trimEnd().split(" ");
+    expect(f[12]).toBe("4");
+    expect(beaufort(20)).toBe(8); // the wrong reading, kept here as contrast
   });
 });

@@ -36,9 +36,23 @@ export interface DailyExtreme {
 }
 
 /**
- * One resolved snapshot of the station. Wind speeds are m/s (the station runs
- * WeeWX `METRICWX` — the stale "km/h" label in InfluxDB/HA is NOT the unit),
- * pressures hPa, rain mm, temperatures °C.
+ * One resolved snapshot of the station: wind km/h, pressure hPa, rain mm,
+ * temperature °C — the units the feed actually stores.
+ *
+ * ON THE WIND UNIT. The values are km/h, and the InfluxDB `_measurement` / Home
+ * Assistant label that says so is CORRECT. An earlier note in this repo claimed
+ * the label was stale and the values were m/s; that was wrong, and it made this
+ * file publish wind 3.6× too high until 2026-12-01. Three proofs, so nobody has
+ * to take it on faith again:
+ *   1. The raw values are exact multiples of 0.1609344 — that is 0.1 mph written
+ *      in km/h (1 mph = 1.609344 km/h). The console reports in 0.2 mph steps.
+ *      In m/s the same step would be 0.0894, which is not what is stored.
+ *   2. A full day's wind run: 9.83 km on 29.11.2026 against a mean of 0.621.
+ *      Read as km/h that predicts 0.621 × 24 h = 14.9 km (the shortfall is the
+ *      anemometer's stall threshold). Read as m/s it would demand 53.7 km.
+ *   3. No unit break in the history — daily means run continuously 1.5–5.4
+ *      across May–July 2026, where the quantization (but not the magnitude)
+ *      changed. So the whole series is km/h and needs no migration.
  */
 export interface PublicObservation {
   /** Newest timestamp among the live readings; null when nothing was readable. */
@@ -54,9 +68,9 @@ export interface PublicObservation {
   windChill: Reading;
   humidity: Reading;
 
-  /** m/s */
+  /** km/h */
   windSpeed: Reading;
-  /** m/s */
+  /** km/h */
   windGust: Reading;
   /** degrees, 0 = N */
   windDirection: Reading;
@@ -121,9 +135,12 @@ export function isOnline(obs: PublicObservation, now: Date): boolean {
 
 // ── Unit + representation helpers (pure) ────────────────────────────────────
 
-/** m/s → km/h. Null-safe. */
-export function msToKmh(v: number | null): number | null {
-  return v == null ? null : v * 3.6;
+/**
+ * km/h → m/s. Null-safe. Only needed to feed `beaufort()`, whose scale is
+ * defined in m/s; nothing we publish is in m/s.
+ */
+export function kmhToMs(v: number | null): number | null {
+  return v == null ? null : v / 3.6;
 }
 
 /** English 16-point compass abbreviation — what Cumulus consumers expect. */
@@ -233,8 +250,8 @@ export const UNITS: Record<string, string> = {
   humidex: "°C",
   wind_chill: "°C",
   humidity: "%",
-  wind_speed: "m/s",
-  wind_gust: "m/s",
+  wind_speed: "km/h",
+  wind_gust: "km/h",
   wind_direction: "°",
   wind_run: "km",
   pressure_qff: "hPa",
@@ -525,7 +542,6 @@ export function buildRealtimeTxt(
   now: Date,
 ): string {
   const tz = station.timeZone;
-  const kmh = (r: Reading): number | null => msToKmh(r.value);
   // Fields 1/2 date the MEASUREMENT, not the request. Stamping them with the
   // current clock would present a snapshot from a dead station as a reading
   // taken just now — and realtime.txt, unlike the JSON, has no `online` field
@@ -545,15 +561,21 @@ export function buildRealtimeTxt(
     /*  3 */ rt(obs.temperature.value, 1),
     /*  4 */ rt(obs.humidity.value, 0),
     /*  5 */ rt(obs.dewPoint.value, 1),
-    /*  6 */ rt(kmh(obs.windSpeed), 1),
+    // 6/7: already km/h in the feed — field 14 declares km/h, so no conversion.
+    /*  6 */ rt(obs.windSpeed.value, 1),
     // 7: the station archives one wind reading per interval — same value as 6.
-    /*  7 */ rt(kmh(obs.windSpeed), 1),
+    /*  7 */ rt(obs.windSpeed.value, 1),
     /*  8 */ rt(dir, 0),
     /*  9 */ rt(obs.rainRate.value, 1),
     /* 10 */ rt(obs.rainToday.value, 1),
     /* 11 */ rt(obs.pressureQff.value, 1),
     /* 12 */ compass,
-    /* 13 */ String(obs.windSpeed.value == null ? 0 : beaufort(obs.windSpeed.value)),
+    // 13: Beaufort is defined in m/s, our reading is km/h — convert for the lookup.
+    /* 13 */ String(
+      obs.windSpeed.value == null
+        ? 0
+        : beaufort(kmhToMs(obs.windSpeed.value) as number),
+    ),
     /* 14 */ "km/h",
     /* 15 */ "C",
     /* 16 */ "hPa",
@@ -571,9 +593,9 @@ export function buildRealtimeTxt(
     /* 28 */ realtimeHhMm(obs.today.temperatureMax.at, tz),
     /* 29 */ rt(obs.today.temperatureMin.value, 1),
     /* 30 */ realtimeHhMm(obs.today.temperatureMin.at, tz),
-    /* 31 */ rt(msToKmh(obs.today.windSpeedMax.value), 1),
+    /* 31 */ rt(obs.today.windSpeedMax.value, 1),
     /* 32 */ realtimeHhMm(obs.today.windSpeedMax.at, tz),
-    /* 33 */ rt(msToKmh(obs.today.windGustMax.value), 1),
+    /* 33 */ rt(obs.today.windGustMax.value, 1),
     /* 34 */ realtimeHhMm(obs.today.windGustMax.at, tz),
     /* 35 */ rt(obs.today.pressureQffMax.value, 1),
     /* 36 */ realtimeHhMm(obs.today.pressureQffMax.at, tz),
@@ -581,7 +603,7 @@ export function buildRealtimeTxt(
     /* 38 */ realtimeHhMm(obs.today.pressureQffMin.at, tz),
     /* 39 */ REALTIME_VERSION,
     /* 40 */ REALTIME_BUILD,
-    /* 41 */ rt(kmh(obs.windGust), 1),
+    /* 41 */ rt(obs.windGust.value, 1),
     /* 42 */ rt(obs.heatIndex.value, 1),
     /* 43 */ rt(obs.humidex.value, 1),
     /* 44 */ rt(obs.uvIndex.value, 1),

@@ -23,7 +23,7 @@ um 12:49, Sensor 27,71 °C um 12:50). Die Rohkurve ist glatt, keine Spikes.
 | Frage | Entscheidung |
 |---|---|
 | Ziel-Slug | **Bestehende HA-Slugs** (Option (a) des Handover-Docs). Preis: ~0,2 °C Versatz an der Naht — unter der Sensorgenauigkeit. |
-| Umfang | **Nur `_tagesmaximum` + `_tagesminimum`.** Böen bleiben außen vor (Rohserie mit ungefilterten Ausreißern, z. B. 60,5 m/s 2022). |
+| Umfang | **Nur `_tagesmaximum` + `_tagesminimum`.** Böen bleiben außen vor (Rohserie mit ungefilterten Ausreißern, z. B. 60,5 m/s 2022). *(Korrektur 01.12.2026: 60,5 ist km/h, nicht m/s — also eine gewöhnliche Böe. Die Begründung für den Ausschluss trägt damit nicht mehr und gehört neu geprüft.)* |
 
 ## 1. Backfill in InfluxDB (2026-09-15)
 
@@ -117,7 +117,9 @@ influx delete --bucket "<bucket>" --start 1970-01-01T00:00:00Z --stop 2026-07-04
 
 ## Offene Folgearbeit (eigene Iteration)
 
-- Böen-Tagesmaximum rückrechnen — erst mit einem geprüften Ausreißerfilter (60,5 m/s in 2022).
+- Böen-Tagesmaximum rückrechnen — der angenommene Ausreißerbedarf entfällt womöglich: 60,5 von
+  2022 ist km/h (Korrektur 01.12.2026), also eine kräftige, aber normale Böe. Vor dem Backfill
+  erst prüfen, ob die Rohserie überhaupt echte Ausreißer enthält.
   Bis dahin bleibt die Karte „Stärkste Böen je Tag" bei 30 Tagen.
 - Akkumulator-Lesart in `heatmapCalendar`/`boxplot` korrigieren.
 - Weitere Serien mit kurzer Historie (`rain_1h`, `rain_24h`, `dry_spell`) aus den Rohdaten ableiten.

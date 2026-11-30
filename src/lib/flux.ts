@@ -1257,7 +1257,7 @@ export async function resolveKennwerte(): Promise<KennwertValue[]> {
     if (def.secondary === "steadiness") {
       return steadiness ? { text: steadiness, title: steadinessTitle } : undefined;
     }
-    // Append the unit — the secondary reads clearer with it (e.g. "↑ 6,1 m/s").
+    // Append the unit — the secondary reads clearer with it (e.g. "↑ 6,1 km/h").
     // "–" (UV) means no unit.
     const u = unit && unit !== "–" ? ` ${unit}` : "";
     const max = secMaxByEntity.get(entityId);

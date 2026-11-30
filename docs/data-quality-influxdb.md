@@ -129,7 +129,7 @@ Alle übrigen Katalog-Serien reichen bis zum Archivbeginn (2021-10-19) zurück. 
 | `rain_1h` / `rain_24h` | 2026-07-03 | — (`rainfall` ist ein Akkumulator; Extremwert-/Zähl-Antworten und Heatmaps lesen ihn nicht per difference+sum) |
 | `outdoor_temp_18h_max` / `_min` | 2026-07-05 | `outdoor_temp_daily_max` / `_min` |
 | `dry_spell` | 2026-07-05 | — |
-| `wind_gust_daily_max` | 2026-07-06 | — (Rohserie `wind_gust` hat ungefilterte Ausreißer, z. B. 60,5 m/s 2022) |
+| `wind_gust_daily_max` | 2026-07-06 | — (Rohserie `wind_gust`: der zitierte Ausreißer 60,5 von 2022 ist seit der Einheiten-Korrektur vom 01.12.2026 als 60,5 **km/h** zu lesen, also eine kräftige, aber gewöhnliche Böe und gar kein Ausreißer) |
 
 Im Code: `historyFrom` / `historyFallback` in `src/lib/catalog.ts`. Der Systemprompt markiert diese
 Serien; `src/lib/history.ts` schaltet vor der Abfrage auf die Alternative um bzw. erzeugt einen Hinweis,

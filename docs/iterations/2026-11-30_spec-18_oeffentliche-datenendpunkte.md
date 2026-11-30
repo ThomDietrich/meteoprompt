@@ -43,9 +43,15 @@ werden — die Seite kann also nicht auseinanderlaufen mit dem, was tatsächlich
 
 ## Zwei Fallstricke, die die Umsetzung auflöst
 
-- **Wind ist m/s**, nicht km/h (WeeWX `METRICWX`; das Label in InfluxDB/HA ist veraltet).
-  `realtime.txt` rechnet auf km/h um und deklariert das in Feld 14; JSON bleibt bei m/s mit
-  expliziter `units`-Angabe.
+- **Wind ist km/h** — und das Label in InfluxDB/HA ist richtig. Dieser Fallstrick stand hier
+  zunächst umgekehrt (angeblich m/s, Label veraltet), und die Endpunkte haben deshalb vom
+  30.11. bis 01.12.2026 Wind mit Faktor 3,6 zu hoch ausgeliefert. Belege: Rohwerte sind exakte
+  Vielfache von 0,1609344 (= 0,1 mph in km/h); der Tageswindweg passt zu km/h, nicht zu m/s;
+  die Tagesmittel laufen über den Rasterungswechsel im Juli 2026 ohne Sprung durch. Es wird
+  nirgends umgerechnet — Feld 14 und die `units`-Angabe deklarieren beide `km/h`. Einzige
+  Ausnahme: die Beaufort-Stufe in Feld 13 rechnet intern nach m/s, weil ihre Skala so
+  definiert ist. Der Katalog führte `m/s` seit spec-12; auch das ist korrigiert, samt den
+  Windrosen-Klassen und der Gauge-Skala, die auf m/s kalibriert waren.
 - **Luftdruck: QFF** (`luftdruck_meereshohe_qff`), nicht QFE. Nur der auf Meereshöhe reduzierte
   Wert ist zwischen Stationen vergleichbar. JSON liefert beide, getrennt benannt.
   Die QFF-Quelle selbst war bis 30.11.2026, 21:40 MEZ falsch: `barometer = prefer_hardware`
