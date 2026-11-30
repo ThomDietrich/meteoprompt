@@ -1,6 +1,6 @@
 # Externe Datenbereitstellung — Vorschlag
 
-**Status:** Vorschlag (noch nicht umgesetzt) · **Stand:** 2026-11-30
+**Status:** A/B/C umgesetzt (Iteration spec-18), D offen · **Stand:** 2026-11-30
 **Anlass:** Anfrage von Manuel Marmillod (wetter-uesslingen.ch, Üsslingen TG/Schweiz) vom 2026-11-30,
 die aktuellen Messwerte von wetter.nurzen.de auf seiner Europakarte anzeigen zu dürfen.
 
@@ -72,62 +72,55 @@ Selbstbeschreibend: Einheiten, Zeitstempel, Stationsmetadaten und Lizenz stecken
 Wer das einmal parst, muss nie nachfragen.
 
 ```jsonc
+// Echte Antwort vom 30.11.2026, 20:42 Uhr — nur die Stationsangaben sind hier
+// durch Platzhalter ersetzt (sie kommen aus .env). Gekürzt um den units-Block.
 {
   "station": {
-    "id": "riethnordhausen",
-    "name": "Wetterstation Riethnordhausen",
-    "url": "https://wetter.nurzen.de",
-    "latitude": 51.123,            // Genauigkeit siehe §7
-    "longitude": 10.987,
-    "elevation_m": 180,
+    "id": "<STATION_ID>", "name": "<STATION_NAME>", "url": "<STATION_URL>",
+    "latitude": 0.0, "longitude": 0.0, "elevation_m": 0,   // aus .env, bewusst ungenau
     "timezone": "Europe/Berlin",
-    "hardware": "Ventus W830 · WeeWX → Home Assistant → InfluxDB"
+    "location_precision": "approximate (privacy)"
   },
   "license": {
     "name": "CC BY 4.0",
     "url": "https://creativecommons.org/licenses/by/4.0/deed.de",
-    "attribution": "Quelle: wetter.nurzen.de (Riethnordhausen)"
+    "attribution": "Quelle: <STATION_NAME> (<host>)"
   },
-  "observed_at": "2026-11-30T20:10:00+01:00",  // Zeitpunkt der Messung
-  "generated_at": "2026-11-30T20:12:03+01:00", // Zeitpunkt der Antwort
+  "observed_at": "2026-11-30T19:42:16.451585Z",  // Zeitpunkt der Messung
+  "generated_at": "2026-11-30T19:42:31.102Z",    // Zeitpunkt der Antwort
   "update_interval_s": 300,
   "suggested_poll_interval_s": 300,
-  "online": true,                  // false, wenn die letzte Messung zu alt ist
-  "units": {
-    "temperature": "°C", "humidity": "%", "wind_speed": "m/s", "wind_direction": "°",
-    "pressure": "hPa", "rain": "mm", "rain_rate": "mm/h", "solar_radiation": "W/m²",
-    "sunshine": "h", "cloud_base": "m"
-  },
+  "stale_after_s": 1800,
+  "online": true,
+  "units": { "temperature": "°C", "wind_speed": "m/s", "pressure_qff": "hPa", /* … */ },
   "current": {
-    "temperature": 5.4,
-    "apparent_temperature": 3.9,
-    "dew_point": 4.3,
-    "humidity": 93,
-    "wind_speed": 1.2,
-    "wind_gust": 2.4,
-    "wind_direction": 25,
-    "wind_direction_compass": "NNE",
-    "pressure_qff": 1029.5,        // auf Meereshöhe reduziert — das Vergleichsmaß
-    "pressure_qfe": 1007.2,        // Stationsdruck
-    "rain_today": 0.0,
-    "rain_rate": 0.0,
-    "rain_last_hour": 0.0,
-    "solar_radiation": 0,
-    "uv_index": 0,
-    "sunshine_today": 0.4,
-    "cloud_base": 138
+    "temperature": 1.2, "apparent_temperature": -0.9, "dew_point": 1,
+    "heat_index": 1.2, "humidex": 1.2, "wind_chill": 1.2,
+    "humidity": 99,
+    "wind_speed": 1.4, "wind_gust": 1.8,
+    "wind_direction": 313, "wind_direction_compass": "NW", "wind_run": 13.4,
+    "pressure_qff": 1024.8,     // auf Meereshöhe reduziert — das Vergleichsmaß
+    "pressure_qfe": 1014.8,     // Stationsdruck
+    "rain_today": 0.3, "rain_rate": 0, "rain_last_hour": 0,
+    "rain_week": 0.3, "rain_month": 35.3, "rain_yesterday": null,
+    "solar_radiation": 0, "solar_radiation_max": 0, "uv_index": 0,
+    "sunshine_today": null,     // heute kein Sonnenschein gemeldet → null, nicht 0
+    "evapotranspiration_today": 0.17, "cloud_base": 173
   },
   "today": {
-    "temperature_min": 1.6, "temperature_min_at": "2026-11-30T00:00:00+01:00",
-    "temperature_max": 7.2, "temperature_max_at": "2026-11-30T14:50:00+01:00",
-    "wind_gust_max": 11.3, "wind_gust_max_at": "2026-11-30T15:52:00+01:00",
-    "pressure_qff_min": 1028.1, "pressure_qff_max": 1031.0
-  }
+    "temperature_min": -1.6, "temperature_min_at": "2026-11-29T23:45:00+00:00",
+    "temperature_max": 3.1,  "temperature_max_at": "2026-11-30T13:10:00+00:00",
+    "wind_speed_max": 9.7,   "wind_gust_max": 14.8,
+    "pressure_qff_min": 1021.6, "pressure_qff_max": 1025
+  },
+  "trend_3h": { "pressure_qff": 0.4, "temperature": -0.5 }
 }
 ```
 
-Regeln: fehlende Werte sind `null` (nie `0`), Zeitstempel ISO 8601 mit Offset, Feldnamen stabil,
-neue Felder dürfen dazukommen — entfernt oder umbenannt wird nur mit neuer Version `/api/v2/`.
+Regeln: fehlende Werte sind `null` (nie `0`), Zeitstempel ISO 8601, Feldnamen stabil, neue Felder
+dürfen dazukommen — entfernt oder umbenannt wird nur mit neuer Version `/api/v2/`. Jeder Wert wird
+auf die Auflösung gerundet, die der Sensor hergibt: die Umrechnung in WeeWX/HA produziert sonst
+`1.2222222222222239 °C`, was eine Genauigkeit vortäuscht, die es nicht gibt.
 
 ### B) `GET /realtime.txt` — der Spiegel seines eigenen Formats
 
@@ -180,18 +173,18 @@ vorhandenen Serien ableitbar, keine neue Sensorik nötig.
 | 12 | Windrichtung Kompass | aus `wind_direction`, englische 16-Punkt-Abkürzung |
 | 13 | Beaufort | berechnet aus `wind_speed` |
 | 14–17 | Einheitenkennungen | `km/h` (bzw. `m/s`), `C`, `hPa`, `mm` |
-| 18 | Windweg heute | `wind_run` |
-| 19 | Druck-Trend 3 h | berechnet aus `barometer` |
+| 18 | Windweg heute | `wind_run` — **Summe** der Intervallwerte, nicht deren Maximum |
+| 19 | Druck-Trend 3 h | aktueller Wert minus Messung von vor 3 h |
 | 20 | Regen Monat | vorhandene `rainMonth`-Logik |
-| 21 | Regen Jahr | berechnet (gleiche Methode seit 1. Januar) |
-| 22 | Regen gestern | berechnet |
-| 23–24 | Innentemperatur/-feuchte | `indoor_temperature`, `indoor_humidity` — **Entscheidung §7** |
+| 21 | Regen Jahr | **nicht geliefert** → `0` (kein Jahres-Akkumulator an der Station) |
+| 22 | Regen gestern | tagesbezogenes `max()` über den gestrigen Kalendertag |
+| 23–24 | Innentemperatur/-feuchte | **bewusst nicht geliefert** → `0` |
 | 25 | Windchill | `wind_chill` |
-| 26 | Temperatur-Trend 3 h | berechnet |
+| 26 | Temperatur-Trend 3 h | aktueller Wert minus Messung von vor 3 h |
 | 27–30 | Tagesmax/-min Temperatur + Zeiten | `outdoor_temp_daily_max/_min` + `_zeitpunkt`-Serien |
-| 31–32 | Tagesmax Wind + Zeit | berechnet |
+| 31–32 | Tagesmax Wind + Zeit | tagesbezogenes `max()` über `wind_speed` |
 | 33–34 | Tagesmax Böe + Zeit | `wind_gust_daily_max` + `_zeitpunkt` |
-| 35–38 | Tagesmax/-min Druck + Zeiten | berechnet aus `barometer` |
+| 35–38 | Tagesmax/-min Druck + Zeiten | tagesbezogenes `min()`/`max()` über `barometer` (QFF) |
 | 39–40 | Version / Build | `1.9.4` / `1099` (crt-Konvention) |
 | 41 | Böe aktuell | `wind_gust` |
 | 42–43 | Hitzeindex, Humidex | `heat_index`, `humidex` |
@@ -201,14 +194,14 @@ vorhandenen Serien ableitbar, keine neue Sensorik nötig.
 | 47 | mittlere Windrichtung ° | `wind_direction` |
 | 48 | Regen letzte Stunde | `rain_1h` |
 | 49 | Zambretti-Vorhersagenummer | **nicht vorhanden** → `0` |
-| 50 | Tageslicht-Flag | aus der vorhandenen Tageslängen-Berechnung |
+| 50 | Tageslicht-Flag | `isDaylight()` aus Koordinaten + Datum (ohne Koordinaten `0`) |
 | 51 | Sensorkontakt verloren | aus `connection` (Stations-Verbindung) |
 | 52 | mittlere Windrichtung Kompass | abgeleitet |
 | 53–54 | Wolkenuntergrenze + Einheit | `cloud_base`, `m` |
 | 55 | gefühlte Temperatur | `apparent_temperature` |
 | 56 | Sonnenstunden heute | `sunshine_duration` |
 | 57 | theoret. max. Solarstrahlung | `max_solar_radiation` |
-| 58 | „Sonne scheint"-Flag | abgeleitet |
+| 58 | „Sonne scheint"-Flag | **nicht geliefert** → `0` (kein solches Signal an der Station) |
 
 **Zwei Fallstricke, die unbedingt in die Umsetzung müssen:**
 
@@ -223,24 +216,19 @@ vorhandenen Serien ableitbar, keine neue Sensorik nötig.
    Meereshöhe reduzierte Wert (`barometer`, QFF) der richtige — sonst steht unsere Station dort
    systematisch zu tief. Das JSON liefert beide getrennt und benannt.
 
-## 7. Offene Entscheidungen (die brauche ich von dir)
+## 7. Getroffene Entscheidungen
 
-1. **Koordinaten-Genauigkeit.** Für die Karte braucht er Lat/Lon. Die Station steht im Garten —
-   auf 5 Nachkommastellen ist das die Hausadresse. Vorschlag: **3 Nachkommastellen** (≈ 100 m)
-   oder bewusst die Ortsmitte Riethnordhausen. Werte gehören in `.env`
-   (`STATION_LAT`, `STATION_LON`, `STATION_ELEVATION_M`), nicht ins öffentliche Repo.
-   *Randnotiz:* in `src/lib/flux.ts:983` steht bereits `STATION_LAT_DEG = 51.08183` fest im
-   (öffentlichen) Code — für die Tageslänge. Ein Breitengrad allein ist eine Linie, keine Adresse,
-   aber zusammen mit einer veröffentlichten Länge wäre es eine. Der Kommentar dort sieht die
-   Auslagerung in Deployment-Config ohnehin vor; das würde ich bei dieser Gelegenheit mitnehmen.
-2. **Innenwerte veröffentlichen?** Felder 23/24 (`indoor_temperature`, `indoor_humidity`) sind
-   Wohnraumdaten. Vorschlag: **nicht** ausliefern (`0` bzw. `null`). Kein Kartendienst zeigt sie.
-3. **Lizenz.** Vorschlag **CC BY 4.0** — deckt genau das ab, was er anbietet (Quellenangabe +
-   Link), ist international verständlich und bindet auch alle Nachnutzer nach ihm.
-4. **Webcam?** Punkt 3 seiner Mail kann ich nicht beantworten — gibt es eine, und soll sie verlinkt
-   werden? (Falls ja: eigene stabile Standbild-URL + Nutzungshinweis, nicht der Live-Stream.)
-5. **Umfang jetzt.** Minimal wäre A + D (JSON + Datenseite). B (`realtime.txt`) ist der Teil, der
-   *ihm* die Arbeit abnimmt. C (GeoJSON) ist danach fast geschenkt.
+1. **Koordinaten** kommen aus `.env` (`STATION_LAT`, `STATION_LON`, `STATION_ELEVATION_M`) und sind
+   bewusst ungenau gewählt — sie bezeichnen die Ortslage, nicht den Sensormast. Sind sie nicht
+   gesetzt, antwortet der GeoJSON-Endpunkt mit `503` und das JSON lässt die Felder weg; es wird
+   **keine** Position erfunden. *Offen:* `STATION_LON` existiert noch nirgends —
+   `src/lib/flux.ts:983` enthält nur `STATION_LAT_DEG = 51.08183` (für die Tageslänge). Ohne
+   gesetzte Länge bleibt C stumm.
+2. **Innenwerte werden nicht veröffentlicht** (realtime.txt-Felder 23/24 bleiben `0`).
+3. **Lizenz CC BY 4.0** — Namensnennung + Link, als `license`-Block in jeder Antwort.
+4. **Keine Webcam.**
+5. **Umfang:** A + B + C sind umgesetzt. Die öffentliche Seite `/daten` (D) steht noch aus; bis
+   dahin reist die Freigabe nur im Payload mit.
 
 ## 8. Bewusst nicht vorgeschlagen
 
@@ -256,23 +244,31 @@ vorhandenen Serien ableitbar, keine neue Sensorik nötig.
   Aufnahmewege dieser Netze wären vorher zu prüfen; Windys früherer Weg für Einzelstationen ist
   inzwischen abgekündigt.
 
-## 9. Aufwand und nächster Schritt
+## 9. Stand der Umsetzung
 
-Grobe Einschätzung als eigene Iteration (`spec-18`):
+A, B und C sind gebaut und gegen die laufende InfluxDB verifiziert (Iteration
+[`spec-18`](./iterations/2026-11-30_spec-18_oeffentliche-datenendpunkte.md)). Das Verifikations-Gate
+(`typecheck`, `build`, `test`) endet dreimal mit Exit 0; 28 neue Unit-Tests decken Feldpositionen,
+Einheitenumrechnung, Null-Verhalten und das ETag/304-Verhalten ab.
 
-| Teil | Aufwand |
-|---|---|
-| A — JSON-Endpunkt inkl. Cache-Layer, ETag, CORS, Stationsmetadaten aus `.env` | der Hauptteil |
-| B — `realtime.txt` (die abgeleiteten Felder 19–22, 26, 31–38 sind die eigentliche Arbeit) | mittel |
-| C — GeoJSON | gering (Projektion derselben Daten) |
-| D — Seite `/daten` + Footer-Link | gering |
+**Zwei Fehler, die erst der Livelauf gezeigt hat** — beide behoben:
 
-Das Verifikations-Gate bleibt unverändert (`typecheck`, `build`, `test`); Feldformatierung und
-Einheitenumrechnung sind reine Funktionen und gehören unter `test/`.
+- **Werte, die sich selten ändern, fehlten.** Home Assistant schreibt diese Reihen nur bei
+  Wertänderung. Die Luftfeuchte stand seit 28 Stunden konstant auf 99 % und hatte deshalb im
+  6-Stunden-Fenster (dem der Dashboard-Kennwerte) **keine einzige Zeile** — der Endpunkt hätte
+  `null` veröffentlicht, obwohl die Station den Wert kennt. Das Lesefenster ist jetzt `-7d`; der
+  letzte Eintrag *ist* der aktuelle Zustand. Die Aktualität trägt `observed_at` / `online`.
+- **`windweg` ist kein Tagesakkumulator**, sondern der Windweg *pro 5-Minuten-Intervall* (gegen die
+  Datenbank geprüft: die Reihe schwankt, sie steigt nicht). Ein `max()` lieferte 0,4 km als
+  „Windweg heute"; korrekt ist die Summe über den Tag — 13,4 km.
 
-**Reihenfolge-Vorschlag:** erst A + D (damit die Freigabe öffentlich dokumentiert ist), dann B,
-dann C. Antwortmail kann sofort raus — mit der Zusage und dem Hinweis, dass die URLs in Kürze
-folgen.
+> **Nebenbefund, nicht Teil dieser Iteration:** beide Punkte betreffen auch die bestehende App.
+> Die Kennwert-Kachel „Luftfeuchte" dürfte derzeit „—" zeigen (gleiches 6-h-Fenster), und der
+> Katalog führt `windweg` als „Windweg (Tag)" mit `max`/`1d` — das zeigt im Diagramm das stärkste
+> Intervall des Tages, nicht den Tages-Windweg.
+
+**Noch offen:** `STATION_*` in der produktiven `.env` setzen (ohne `STATION_LON` kein GeoJSON),
+Teil D (`/daten`), und das Deployment.
 
 ## 10. Entwurf der Antwortmail
 
@@ -289,15 +285,20 @@ folgen.
 > (Riethnordhausen)" und Link. Ich stelle die Werte ausdrücklich unter CC BY 4.0 — damit ist die
 > Freigabe auch schriftlich dokumentiert und nicht an eine E-Mail gebunden.
 >
-> **2. Abrufdatei:** Ich richte Ihnen zwei Varianten ein, suchen Sie sich die bequemere aus:
+> **2. Abrufdatei:** Ich richte Ihnen drei Varianten ein, suchen Sie sich die bequemste aus:
 >
 > - `https://wetter.nurzen.de/realtime.txt` — exakt das Cumulus-/WeeWX-Format, das Ihre eigene
 >   Station unter wetter-uesslingen.ch/realtime.txt ausliefert. Ihr vorhandener Parser sollte die
 >   Datei also unverändert lesen können. Wind in km/h, Temperatur °C, Druck hPa (auf Meereshöhe
 >   reduziert, QFF), Regen mm.
 > - `https://wetter.nurzen.de/api/v1/current.json` — JSON mit Zeitstempel, expliziten Einheiten,
->   Stationskoordinaten und Lizenzangabe in der Antwort; zusätzlich Tagesminimum/-maximum.
->   Auf Wunsch gibt es dieselben Daten auch als GeoJSON-Feature zum direkten Einbinden in die Karte.
+>   Stationskoordinaten und Lizenzangabe in der Antwort; zusätzlich Tagesminimum/-maximum,
+>   3-Stunden-Trends und beide Druckangaben (QFF und QFE, getrennt benannt).
+> - `https://wetter.nurzen.de/api/v1/current.geojson` — dieselben Werte als GeoJSON-`Feature`,
+>   falls Ihre Karte eine Punktquelle direkt laden kann.
+>
+> Die Koordinaten in den Antworten sind bewusst auf die Ortslage gerundet, nicht auf den
+> Sensorstandort — für eine Übersichtskarte sollte das genügen.
 >
 > **Abrufintervall:** Alle 10 Minuten ist völlig in Ordnung — alle 5 Minuten ebenfalls, denn
 > schneller aktualisiert die Station ohnehin nicht. Die Antworten tragen `ETag` und
@@ -309,7 +310,7 @@ folgen.
 > das JSON meldet `"online": false`. Bitte zeigen Sie Werte, die älter als etwa 30 Minuten sind,
 > lieber als „keine Daten" an als als aktuellen Messwert.
 >
-> **3. Webcam:** [BITTE AUSFÜLLEN — ja, Standbild-URL …/ derzeit keine]
+> **3. Webcam:** Eine Webcam betreiben wir derzeit nicht — da muss ich Sie leider enttäuschen.
 >
 > Die URLs sind in den nächsten Tagen erreichbar; ich melde mich kurz, sobald sie live sind. Falls
 > Sie ein anderes Format oder zusätzliche Größen brauchen (UV, Sonnenstunden, Taupunkt,

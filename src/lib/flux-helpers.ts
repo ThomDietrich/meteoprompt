@@ -222,13 +222,45 @@ export function dayKey(iso: string): string {
  * sunshine" estimate. Clamps the hour angle for polar day/night → [0, 24] h.
  */
 export function dayLengthHours(latDeg: number, date: Date): number {
-  const yearStart = new Date(date.getFullYear(), 0, 0);
-  const dayOfYear = Math.floor(
-    (date.getTime() - yearStart.getTime()) / 86_400_000,
-  );
-  const decl = 0.4093 * Math.sin(((2 * Math.PI) / 365) * (dayOfYear - 81));
+  const decl = solarDeclination(date);
   const latRad = (latDeg * Math.PI) / 180;
   const cosH = -Math.tan(latRad) * Math.tan(decl);
   const H = Math.acos(Math.max(-1, Math.min(1, cosH))); // sunrise hour angle (rad)
   return (2 * H * 180) / Math.PI / 15;
+}
+
+/**
+ * Solar declination (radians) for a date — the shared core of `dayLengthHours`
+ * and `isDaylight`. Simple sinusoidal model (no equation of time), good to a few
+ * minutes; both callers only need "where roughly is the sun", not an ephemeris.
+ */
+function solarDeclination(date: Date): number {
+  const yearStart = new Date(date.getFullYear(), 0, 0);
+  const dayOfYear = Math.floor(
+    (date.getTime() - yearStart.getTime()) / 86_400_000,
+  );
+  return 0.4093 * Math.sin(((2 * Math.PI) / 365) * (dayOfYear - 81));
+}
+
+/**
+ * Is the sun above the horizon at this instant, for a station at (lat, lon)?
+ *
+ * Feeds the Cumulus `realtime.txt` daylight flag (field 50, spec-18). Uses mean
+ * solar time (longitude only, no equation of time), so it can be off by up to
+ * ~16 minutes around the twice-yearly extremes of the analemma — irrelevant for
+ * a boolean "is it day" flag, and honest about its own precision.
+ */
+export function isDaylight(latDeg: number, lonDeg: number, date: Date): boolean {
+  const decl = solarDeclination(date);
+  const utcHours =
+    date.getUTCHours() +
+    date.getUTCMinutes() / 60 +
+    date.getUTCSeconds() / 3600;
+  // Mean solar time at the station, then the hour angle away from solar noon.
+  const hourAngle = ((utcHours + lonDeg / 15 - 12) * 15 * Math.PI) / 180;
+  const latRad = (latDeg * Math.PI) / 180;
+  const sinElevation =
+    Math.sin(latRad) * Math.sin(decl) +
+    Math.cos(latRad) * Math.cos(decl) * Math.cos(hourAngle);
+  return sinElevation > 0;
 }
