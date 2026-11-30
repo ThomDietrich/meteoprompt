@@ -99,19 +99,19 @@ Wer das einmal parst, muss nie nachfragen.
     "humidity": 99,
     "wind_speed": 1.4, "wind_gust": 1.8,
     "wind_direction": 313, "wind_direction_compass": "NW", "wind_run": 13.4,
-    "pressure_qff": 1024.8,     // auf Meereshöhe reduziert — das Vergleichsmaß
-    "pressure_qfe": 1014.8,     // Stationsdruck
+    "pressure_qff": 1034.6,     // auf Meereshöhe reduziert — das Vergleichsmaß
+    "pressure_qfe": 1014.7,     // Stationsdruck
     "rain_today": 0.3, "rain_rate": 0, "rain_last_hour": 0,
-    "rain_week": 0.3, "rain_month": 35.3, "rain_yesterday": null,
+    "rain_week": 0.3, "rain_month": 35.3, "rain_yesterday": 0,
     "solar_radiation": 0, "solar_radiation_max": 0, "uv_index": 0,
-    "sunshine_today": null,     // heute kein Sonnenschein gemeldet → null, nicht 0
+    "sunshine_today": 0,        // bekannte Null → 0; null heißt "Wert fehlt", nicht "null gemessen"
     "evapotranspiration_today": 0.17, "cloud_base": 173
   },
   "today": {
     "temperature_min": -1.6, "temperature_min_at": "2026-11-29T23:45:00+00:00",
     "temperature_max": 3.1,  "temperature_max_at": "2026-11-30T13:10:00+00:00",
     "wind_speed_max": 9.7,   "wind_gust_max": 14.8,
-    "pressure_qff_min": 1021.6, "pressure_qff_max": 1025
+    "pressure_qff_min": 1031.9, "pressure_qff_max": 1034.8
   },
   "trend_3h": { "pressure_qff": 0.4, "temperature": -0.5 }
 }

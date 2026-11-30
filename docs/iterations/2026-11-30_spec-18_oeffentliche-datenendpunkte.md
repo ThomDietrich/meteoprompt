@@ -43,6 +43,12 @@ Lizenzangabe reist vorerst nur im Payload mit.
   expliziter `units`-Angabe.
 - **Luftdruck: QFF** (`luftdruck_meereshohe_qff`), nicht QFE. Nur der auf Meereshöhe reduzierte
   Wert ist zwischen Stationen vergleichbar. JSON liefert beide, getrennt benannt.
+  Die QFF-Quelle selbst war bis 30.11.2026, 21:40 MEZ falsch: `barometer = prefer_hardware`
+  ließ weewx den Relativdruck der Konsole durchreichen — ein fester, temperaturunabhängiger
+  Offset von zuletzt 10,0 hPa statt der nötigen ~20. Seit der Umstellung auf
+  `barometer = software` rechnet weewx QFF aus QFE, 156 m und Temperatur (verifiziert:
+  19,96 hPa Reduktion bei 0,5 °C, Soll 19,96). **Ältere Werte in der Datenbank bleiben
+  zu klein** — ein Vergleich über diesen Zeitpunkt hinweg zeigt einen Sprung von +10 hPa.
 
 ## HTTP-Verhalten
 
