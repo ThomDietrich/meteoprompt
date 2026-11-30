@@ -150,7 +150,7 @@ export async function computeOverviewStats(): Promise<OverviewStats> {
     "wind_speed",
     "wind_gust",
     "rainfall",
-    "pressure",
+    "barometer",
     "solar_radiation",
   ]);
   const current = kennwerte

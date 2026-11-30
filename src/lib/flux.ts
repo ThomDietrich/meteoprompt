@@ -38,6 +38,7 @@ import {
   dayLengthHours,
   durationMs,
   extremeWindow,
+  missingEntityIds,
   MS,
   rangeSpanMs,
   sanitizeRangeToken,
@@ -1150,9 +1151,13 @@ export async function resolveKennwerte(): Promise<KennwertValue[]> {
 
   // Station connectivity (verbindung, on/off `_field == "state"`).
   const hasConnection = KENNWERTE.some((k) => k.aggregation === "connection");
+  // -30d, not -3d: `verbindung` is a state that is written only when it FLIPS.
+  // Measured gap over 14 days: 164.6 h (6.9 days) — a -3d window would have left
+  // the "Station Online/Offline" pill blank on a station that was happily online
+  // the whole time.
   const connectionFlux = hasConnection
     ? `${TZ_PREAMBLE}from(bucket: "${bucket}")
-  |> range(start: -3d)
+  |> range(start: -30d)
   |> filter(fn: (r) => r["_field"] == "state")
   |> filter(fn: (r) => r["entity_id"] == "${CONNECTION_ENTITY}")
   |> last()
@@ -1210,6 +1215,36 @@ export async function resolveKennwerte(): Promise<KennwertValue[]> {
   ]);
 
   const latestByEntity = new Map(latestRows.map((r) => [r.entityId, r]));
+
+  // ── Second stage: recover the readings the -6h window cannot see ──────────
+  //
+  // Home Assistant records these entities only when the value CHANGES. A value
+  // that simply stayed put therefore has no row in the last six hours, and the
+  // KPI went blank although the reading is perfectly well known. Measured over
+  // 14 days, EVERY station entity had at least one gap longer than six hours:
+  // the rain rate 150.8 h (6.3 days), the UV index 57.1 h, humidity 28.5 h,
+  // solar radiation 15.8 h — only the outdoor temperature writes continuously,
+  // which is why this went unnoticed.
+  //
+  // Widening the window for everyone would make the common case scan a month of
+  // shards to find a row that is three minutes old. So: re-query ONLY the
+  // entities that came back empty, and only then. In the normal case this
+  // costs nothing because `missing` is empty and no query is sent.
+  const missingLatest = missingEntityIds(entityIds, latestByEntity.keys());
+  if (missingLatest.length > 0) {
+    // group() BEFORE last(): a 30-day range spans storage shards, and without
+    // the grouping a split series yields one row per shard instead of one row.
+    const latestFallbackFlux = `${TZ_PREAMBLE}from(bucket: "${bucket}")
+  |> range(start: -30d)
+  |> filter(fn: (r) => r["_field"] == "value")
+  |> filter(fn: (r) => r["entity_id"] =~ /${whitelistRegex(missingLatest)}/)
+  |> group(columns: ["entity_id"])
+  |> last()
+  |> keep(columns: ["entity_id", "_time", "_value"])`;
+    for (const row of await runFluxEntityRows(latestFallbackFlux)) {
+      latestByEntity.set(row.entityId, row);
+    }
+  }
   const secMinByEntity = new Map(secMinRows.map((r) => [r.entityId, r]));
   const secMaxByEntity = new Map(secMaxRows.map((r) => [r.entityId, r]));
   const gaugeByEntity = new Map(gaugeRows.map((r) => [r.entityId, r]));

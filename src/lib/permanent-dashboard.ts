@@ -350,7 +350,9 @@ export const PERMANENT_GROUPS: PermanentGroup[] = [
           title: "Luftdruck (24h)",
           chart: "line",
           timeRange: { start: "-24h", stop: "now" },
-          series: [s("perm-6-s0", "Luftdruck", "pressure", "mean", "1h", { color: BLUE })],
+          // QFF wie die Kennwert-Kachel — sonst zeigen Kachel und Karte unter
+          // derselben Überschrift zwei um ~20 hPa verschobene Werte.
+          series: [s("perm-6-s0", "Luftdruck", "barometer", "mean", "1h", { color: BLUE })],
         },
         caption:
           "Fallender Druck = Tief/Schlechtwetter im Anmarsch, steigender = Beruhigung/Hochdruck; schnelle Änderungen bedeuten windiges Wetter.",

@@ -72,7 +72,12 @@ export const KENNWERTE: KennwertDef[] = [
   { key: "last_shower", label: "Letzter Schauer", icon: "CloudRainWind", aggregation: "lastShower" },
   { key: "rain_week", label: "Regen (Woche)", icon: "Umbrella", aggregation: "rainWeek" },
   { key: "rain_month", label: "Regen (Monat)", icon: "Umbrella", aggregation: "rainMonth" },
-  { key: "pressure", label: "Luftdruck", icon: "Gauge", aggregation: "latest", secondary: "todayMinMax" },
+  // `barometer` = QFF (auf Meereshöhe reduziert), NICHT `pressure` = QFE
+  // (Stationsdruck). Nur QFF ist mit anderen Stationen und mit amtlichen
+  // Messnetzen vergleichbar; QFE liegt hier rund 20 hPa darunter und sah auf
+  // der Kachel schlicht falsch aus. Umgestellt am 01.12.2026, nachdem die
+  // QFF-Quelle an der Station korrigiert war.
+  { key: "barometer", label: "Luftdruck", icon: "Gauge", aggregation: "latest", secondary: "todayMinMax" },
   { key: "solar_radiation", label: "Sonne", icon: "Sun", aggregation: "latest", secondary: "todayMax" },
   { key: "sunshine_duration", label: "Sonnenstunden", icon: "SunDim", aggregation: "todayTotal", secondary: "sunshinePct" },
   { key: "uv_index", label: "UV", icon: "SunMedium", aggregation: "latest", secondary: "todayMax" },

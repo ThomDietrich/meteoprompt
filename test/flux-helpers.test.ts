@@ -7,6 +7,7 @@ import {
   dayLengthHours,
   durationMs,
   extremeWindow,
+  missingEntityIds,
   rangeSpanMs,
   sanitizeRangeToken,
   sanitizeWindow,
@@ -102,5 +103,35 @@ describe("extremeWindow", () => {
     expect(extremeWindow(durationMs("7d"), true)).toBe("1d");
     expect(extremeWindow(durationMs("60d"), true)).toBe("1d");
     expect(extremeWindow(durationMs("1000d"), true)).toBe("3d");
+  });
+});
+
+// ── Two-stage live read (spec-19 ①) ─────────────────────────────────────────
+
+describe("missingEntityIds", () => {
+  it("returns nothing when the first stage answered for everything", () => {
+    expect(missingEntityIds(["a", "b"], ["a", "b"])).toEqual([]);
+    // An empty result is the point: the caller then sends NO second query.
+    expect(missingEntityIds([], [])).toEqual([]);
+  });
+
+  it("names exactly the entities the short window could not see", () => {
+    // Home Assistant writes only on change, so a constant reading (here: the
+    // humidity that sat at 99 % for 28 h) has no row in the -6h window.
+    expect(
+      missingEntityIds(
+        ["temperatur", "luftfeuchte", "regenrate"],
+        ["temperatur"],
+      ),
+    ).toEqual(["luftfeuchte", "regenrate"]);
+  });
+
+  it("keeps the requested order and drops duplicates", () => {
+    expect(missingEntityIds(["b", "a", "b", "c"], ["a"])).toEqual(["b", "c"]);
+  });
+
+  it("ignores rows for entities nobody asked about", () => {
+    expect(missingEntityIds(["a"], ["a", "zzz"])).toEqual([]);
+    expect(missingEntityIds(["a"], ["zzz"])).toEqual(["a"]);
   });
 });

@@ -264,3 +264,30 @@ export function isDaylight(latDeg: number, lonDeg: number, date: Date): boolean 
     Math.cos(latRad) * Math.cos(decl) * Math.cos(hourAngle);
   return sinElevation > 0;
 }
+
+/**
+ * Which of `wanted` a first-stage query did NOT return — the selection step of
+ * the two-stage live-value read (spec-19 ①).
+ *
+ * Home Assistant writes the station entities only when a value CHANGES, so a
+ * reading that simply stayed put has no row inside the short (-6h) window the
+ * KPI query uses, and the tile went blank although the value is known. Measured
+ * over 14 days every station entity had at least one gap beyond six hours (rain
+ * rate 150.8 h, UV index 57.1 h, humidity 28.5 h). Rather than widen the window
+ * for all of them, the caller re-queries exactly this list over a wide window.
+ *
+ * Returns `wanted`'s order and keeps duplicates out; an empty result means the
+ * caller sends no second query at all.
+ */
+export function missingEntityIds(
+  wanted: readonly string[],
+  returned: Iterable<string>,
+): string[] {
+  const have = new Set(returned);
+  const seen = new Set<string>();
+  return wanted.filter((id) => {
+    if (have.has(id) || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}

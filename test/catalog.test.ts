@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { degreesToCompass, getByKey } from "@/lib/catalog";
+import { KENNWERTE } from "@/lib/kennwerte";
 
 describe("degreesToCompass", () => {
   it("maps the cardinal/ordinal degrees to German abbreviations", () => {
@@ -27,5 +28,33 @@ describe("getByKey", () => {
 
   it("returns undefined for an unknown key", () => {
     expect(getByKey("nope")).toBeUndefined();
+  });
+});
+
+// ── Pressure: tile reads QFF, not QFE (spec-19 ④) ────────────────────
+
+describe("Luftdruck (QFE / QFF / QNH)", () => {
+  it("pins each pressure key to its own reduction", () => {
+    expect(getByKey("pressure")?.entityId).toBe(
+      "garten_ventus_w830_luftdruck_absolut_qfe",
+    );
+    expect(getByKey("barometer")?.entityId).toBe(
+      "garten_ventus_w830_luftdruck_meereshohe_qff",
+    );
+    expect(getByKey("altimeter")?.entityId).toBe(
+      "garten_ventus_w830_luftdruck_altimeter_qnh",
+    );
+  });
+
+  it("the Kennwert labelled \"Luftdruck\" is the sea-level value", () => {
+    const tile = KENNWERTE.find((k) => k.label === "Luftdruck");
+    expect(tile).toBeDefined();
+    // QFE sits ~20 hPa lower at 156 m and compares with no other station, so
+    // the bare label "Luftdruck" must resolve to QFF — the same series the
+    // "Luftdruck (24h)" chart and the public endpoints publish.
+    expect(tile?.key).toBe("barometer");
+    expect(getByKey(tile!.key)?.entityId).toBe(
+      "garten_ventus_w830_luftdruck_meereshohe_qff",
+    );
   });
 });
