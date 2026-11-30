@@ -1,6 +1,6 @@
 # Externe Datenbereitstellung — Vorschlag
 
-**Status:** A/B/C umgesetzt und live (Iteration spec-18), D offen · **Stand:** 2026-11-30
+**Status:** A–D umgesetzt, Endpunkte live und geprüft (Iteration spec-18) · **Stand:** 2026-11-30
 **Anlass:** Anfrage von Manuel Marmillod (wetter-uesslingen.ch, Üsslingen TG/Schweiz) vom 2026-11-30,
 die aktuellen Messwerte von wetter.nurzen.de auf seiner Europakarte anzeigen zu dürfen.
 
@@ -227,8 +227,8 @@ vorhandenen Serien ableitbar, keine neue Sensorik nötig.
 2. **Innenwerte werden nicht veröffentlicht** (realtime.txt-Felder 23/24 bleiben `0`).
 3. **Lizenz CC BY 4.0** — Namensnennung + Link, als `license`-Block in jeder Antwort.
 4. **Keine Webcam.**
-5. **Umfang:** A + B + C sind umgesetzt. Die öffentliche Seite `/daten` (D) steht noch aus; bis
-   dahin reist die Freigabe nur im Payload mit.
+5. **Umfang:** A + B + C + D sind umgesetzt. Die Freigabe reist im Payload mit *und* steht
+   dauerhaft unter `/daten`, aus dem Footer verlinkt — der Nächste muss nicht mehr fragen.
 
 ## 8. Bewusst nicht vorgeschlagen
 
@@ -282,8 +282,10 @@ Daten" gemeldet statt „0,0 mm", ausgerechnet bei dem Wert, der auf einer Wette
 zählt. Jetzt fällt die Auflösung auf den letzten bekannten Zustand zurück: steht der auf 0, ist er
 es heute noch.
 
-**Noch offen:** `STATION_*` in der produktiven `.env` setzen (ohne `STATION_LON` kein GeoJSON),
-Teil D (`/daten`), und das Deployment.
+**Stand:** `STATION_*` ist in der produktiven `.env` gesetzt, das Deployment ist erfolgt, und die
+drei Endpunkte sind live geprüft (200 mit vollständigem Payload, `304` auf `If-None-Match` und auf
+`If-Modified-Since`, Preflight `204`, `realtime.txt` mit allen 58 Feldern). Teil D (`/daten`) ist
+gebaut und aus dem Footer verlinkt.
 
 ## 10. Entwurf der Antwortmail
 

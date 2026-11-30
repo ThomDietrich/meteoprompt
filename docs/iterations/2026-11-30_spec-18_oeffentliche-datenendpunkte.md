@@ -1,6 +1,6 @@
 # Iteration spec-18 — Öffentliche Datenendpunkte
 
-> **Status:** ✅ abgeschlossen — 2026-11-30 (A/B/C; Teil D `/daten` und das Deployment stehen aus)
+> **Status:** ✅ abgeschlossen — 2026-11-30 (A–D umgesetzt, Endpunkte live und geprüft)
 >
 > Anlass: Anfrage von wetter-uesslingen.ch, die aktuellen Messwerte auf einer Europakarte zu zeigen.
 > Analyse, Formatvergleich und Antwortmail: [`docs/externe-datenbereitstellung.md`](../externe-datenbereitstellung.md).
@@ -21,8 +21,13 @@ in der Antwort selbst steht.
 | **B** | `GET /realtime.txt` | Cumulus-Layout (58 Felder), das WeeWX über die `crt`-Erweiterung schreibt — die Gegenseite liest es mit vorhandenem Code |
 | **C** | `GET /api/v1/current.geojson` | derselbe Stand als GeoJSON-`Feature` (RFC 7946) für Kartenbibliotheken |
 
-**Nicht in dieser Iteration:** die öffentliche Seite `/daten` (Teil D des Vorschlags) — die
-Lizenzangabe reist vorerst nur im Payload mit.
+| **D** | `/daten` | öffentliche Seite: Lizenz, die drei URLs, Abruftakt, Feldliste — verlinkt aus dem Footer |
+
+Teil D kam nachgezogen, nachdem A–C live waren. Er ist bewusst **DB-frei**: die Seite dokumentiert
+die Endpunkte, statt sie zu spiegeln, und nennt die Lizenz deshalb auch dann noch, wenn InfluxDB
+gerade nicht erreichbar ist. Alle harten Angaben (Einheiten, nicht gelieferte `realtime.txt`-Felder,
+Takt- und Veraltungsgrenze) liest sie aus denselben Konstanten, aus denen die Payloads gebaut
+werden — die Seite kann also nicht auseinanderlaufen mit dem, was tatsächlich ausgeliefert wird.
 
 ## Entscheidungen
 

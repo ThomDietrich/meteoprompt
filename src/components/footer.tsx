@@ -60,9 +60,18 @@ export function Footer() {
           </div>
         </div>
 
-        {/* RIGHT zone — Impressum + copyright. */}
+        {/* RIGHT zone — Daten & Nutzung, Impressum, copyright. */}
         <div className="text-[13px] leading-relaxed text-slate-600 dark:text-slate-300 sm:text-right">
-          <p>
+          <p className="flex gap-2 sm:justify-end">
+            <Link
+              href="/daten"
+              className="font-medium text-brand-blue underline-offset-2 hover:underline dark:text-sky-300"
+            >
+              Daten &amp; Nutzung
+            </Link>
+            <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+              ·
+            </span>
             <Link
               href="/impressum"
               className="font-medium text-brand-blue underline-offset-2 hover:underline dark:text-sky-300"
