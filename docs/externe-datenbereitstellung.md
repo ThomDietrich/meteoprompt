@@ -251,6 +251,14 @@ A, B und C sind gebaut und gegen die laufende InfluxDB verifiziert (Iteration
 (`typecheck`, `build`, `test`) endet dreimal mit Exit 0; 28 neue Unit-Tests decken Feldpositionen,
 Einheitenumrechnung, Null-Verhalten und das ETag/304-Verhalten ab.
 
+Anschließend hat ein unabhängiger Review-Durchgang (Projektregel: nicht selbst abnehmen) weitere
+Befunde gebracht — alle behoben, die vollständige Liste steht im Iterationsdokument. Die beiden
+gewichtigsten: `realtime.txt` stempelte mit der Uhr statt mit dem Messzeitpunkt (eine tote Station
+hätte wochenalte Werte als „soeben gemessen" ausgeliefert), und der ETag war wegen `generated_at`
+pro Request verschieden — `304` hätte nie greifen können, genau der Vertrag, der in der Mail
+zugesagt wird. Beides ist jetzt belegt: ETag über 6 Sekunden identisch, zweiter Abruf `304` mit
+0 Bytes, auch über `If-Modified-Since`.
+
 **Zwei Fehler, die erst der Livelauf gezeigt hat** — beide behoben:
 
 - **Werte, die sich selten ändern, fehlten.** Home Assistant schreibt diese Reihen nur bei
@@ -266,6 +274,13 @@ Einheitenumrechnung, Null-Verhalten und das ETag/304-Verhalten ab.
 > Die Kennwert-Kachel „Luftfeuchte" dürfte derzeit „—" zeigen (gleiches 6-h-Fenster), und der
 > Katalog führt `windweg` als „Windweg (Tag)" mit `max`/`1d` — das zeigt im Diagramm das stärkste
 > Intervall des Tages, nicht den Tages-Windweg.
+
+Dazu ein dritter Befund aus der Datenbank: **„Regen heute" wäre an jedem trockenen Tag `null`
+gewesen.** Der Mitternachts-Reset des Tagesakkumulators wird genau einmal geschrieben, danach
+schweigt die Reihe — am 22. und 25.–29.11. gab es keine einzige Zeile. Der Endpunkt hätte „keine
+Daten" gemeldet statt „0,0 mm", ausgerechnet bei dem Wert, der auf einer Wetterkarte am meisten
+zählt. Jetzt fällt die Auflösung auf den letzten bekannten Zustand zurück: steht der auf 0, ist er
+es heute noch.
 
 **Noch offen:** `STATION_*` in der produktiven `.env` setzen (ohne `STATION_LON` kein GeoJSON),
 Teil D (`/daten`), und das Deployment.

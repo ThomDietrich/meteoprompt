@@ -1,6 +1,7 @@
 import { getPublicObservation } from "@/lib/public-data";
-import { buildCurrentJson } from "@/lib/public-format";
+import { buildCurrentJson, snapshotIdentity } from "@/lib/public-format";
 import {
+  publicErrorBody,
   publicErrorStatus,
   publicOptions,
   publicResponse,
@@ -36,17 +37,17 @@ export async function GET(req: Request): Promise<Response> {
       JSON.stringify(payload, null, 2) + "\n",
       "application/json; charset=utf-8",
       observation.observedAt,
+      // Tag the snapshot, not the clock inside `generated_at`.
+      snapshotIdentity(payload),
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error("[api/v1/current.json] query failed:", message);
-    return Response.json(
-      { error: "data_error", detail: message },
-      {
-        status: publicErrorStatus(error),
-        headers: { "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" },
-      },
-    );
+    const status = publicErrorStatus(error);
+    return Response.json(publicErrorBody(status), {
+      status,
+      headers: { "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" },
+    });
   }
 }
 

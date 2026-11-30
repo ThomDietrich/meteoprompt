@@ -12,7 +12,11 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
-/** Seconds a response may be reused — matches the station's archive interval. */
+/**
+ * Seconds a response may be reused. Shorter than the station's 5-minute archive
+ * interval on purpose: a consumer polling on its own schedule should never wait
+ * minutes for a reading that has already arrived.
+ */
 const MAX_AGE_S = 60;
 /** Seconds a stale response may still be served while revalidating. */
 const STALE_WHILE_REVALIDATE_S = 300;
@@ -47,7 +51,7 @@ export function publicHeaders(
     // Open measurement data: readable from any site's JavaScript.
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
-    "Access-Control-Allow-Headers": "If-None-Match",
+    "Access-Control-Allow-Headers": "If-None-Match, If-Modified-Since",
     "Access-Control-Expose-Headers": "ETag, Last-Modified",
     // Data files belong in other people's pages, not in a search index.
     "X-Robots-Tag": "noindex",
@@ -57,33 +61,65 @@ export function publicHeaders(
 }
 
 /**
- * Send `body`, or `304 Not Modified` when the consumer already has these bytes.
- * `observedAt` (ISO) becomes `Last-Modified`, so `If-Modified-Since` works too.
+ * Is the consumer's cached copy still current according to `If-Modified-Since`?
+ * Per RFC 9110 §13.1.3 this is only consulted when `If-None-Match` is absent.
+ * Compared at second granularity, because `Last-Modified` has no sub-second part.
+ */
+function notModifiedSince(req: Request, observedAt: string | null): boolean {
+  if (req.headers.has("if-none-match")) return false;
+  const since = req.headers.get("if-modified-since");
+  if (!since || !observedAt) return false;
+  const sinceMs = Date.parse(since);
+  const observedMs = Date.parse(observedAt);
+  if (Number.isNaN(sinceMs) || Number.isNaN(observedMs)) return false;
+  // Drop the sub-second part of the observation before comparing.
+  return Math.floor(observedMs / 1000) * 1000 <= sinceMs;
+}
+
+/**
+ * Send `body`, or `304 Not Modified` when the consumer already has this snapshot
+ * (`If-None-Match`, else `If-Modified-Since`). `observedAt` becomes `Last-Modified`.
+ *
+ * `etagSource` is what the tag is computed over, and defaults to the body. Pass
+ * it explicitly whenever the body contains something that changes per REQUEST
+ * rather than per snapshot (a "generated at" clock, say) — otherwise every
+ * response carries a fresh tag and the 304 can never fire.
  */
 export function publicResponse(
   req: Request,
   body: string,
   contentType: string,
   observedAt: string | null,
+  etagSource: string = body,
 ): Response {
-  const etag = etagFor(body);
+  const etag = etagFor(etagSource);
   const lastModified =
     observedAt && !Number.isNaN(Date.parse(observedAt))
       ? new Date(observedAt).toUTCString()
       : null;
   const headers = publicHeaders(contentType, etag, lastModified);
 
-  if (matchesEtag(req, etag)) {
+  if (matchesEtag(req, etag) || notModifiedSince(req, observedAt)) {
     return new Response(null, { status: 304, headers });
   }
   return new Response(body, { status: 200, headers });
 }
 
-/** CORS preflight — same allowances as the real response. */
+/**
+ * CORS preflight. Only the access-control headers belong here — an entity tag or
+ * a cache directive on a 204 preflight means nothing. `Max-Age` does: without it
+ * a browser re-flights before every conditional poll, since `If-None-Match` is
+ * not a CORS-safelisted request header.
+ */
 export function publicOptions(): Response {
   return new Response(null, {
     status: 204,
-    headers: publicHeaders("text/plain; charset=utf-8", '""', null),
+    headers: new Headers({
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+      "Access-Control-Allow-Headers": "If-None-Match, If-Modified-Since",
+      "Access-Control-Max-Age": "86400",
+    }),
   });
 }
 
@@ -94,4 +130,14 @@ export function publicOptions(): Response {
 export function publicErrorStatus(error: unknown): number {
   const message = error instanceof Error ? error.message : String(error);
   return /Missing InfluxDB configuration/.test(message) ? 503 : 500;
+}
+
+/**
+ * What an anonymous caller is told when a query fails: a code, never the
+ * underlying message. These three URLs are public and CORS-open; InfluxDB
+ * transport errors carry the internal host and port, and a Flux error echoes
+ * the query with the bucket name in it. The detail goes to the server log.
+ */
+export function publicErrorBody(status: number): { error: string } {
+  return { error: status === 503 ? "unavailable" : "data_error" };
 }

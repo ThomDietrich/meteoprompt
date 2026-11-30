@@ -1,6 +1,7 @@
 import { getPublicObservation } from "@/lib/public-data";
 import { buildRealtimeTxt } from "@/lib/public-format";
 import {
+  publicErrorBody,
   publicErrorStatus,
   publicOptions,
   publicResponse,
@@ -37,8 +38,9 @@ export async function GET(req: Request): Promise<Response> {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error("[realtime.txt] query failed:", message);
-    return new Response(`error: ${message}\n`, {
-      status: publicErrorStatus(error),
+    const status = publicErrorStatus(error);
+    return new Response(`error: ${publicErrorBody(status).error}\n`, {
+      status,
       headers: {
         "Content-Type": "text/plain; charset=utf-8",
         "Cache-Control": "no-store",

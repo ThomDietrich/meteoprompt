@@ -1,6 +1,6 @@
 # Iteration spec-18 — Öffentliche Datenendpunkte
 
-> **Status:** aktiv — 2026-11-30
+> **Status:** ✅ abgeschlossen — 2026-11-30 (A/B/C; Teil D `/daten` und das Deployment stehen aus)
 >
 > Anlass: Anfrage von wetter-uesslingen.ch, die aktuellen Messwerte auf einer Europakarte zu zeigen.
 > Analyse, Formatvergleich und Antwortmail: [`docs/externe-datenbereitstellung.md`](../externe-datenbereitstellung.md).
@@ -66,6 +66,33 @@ meldet sich offline) → `"online": false` bei ehrlichem `observed_at`.
 | `src/lib/flux-helpers.ts` | `isDaylight()` ergänzt (Feld 50), `solarDeclination()` geteilt |
 | `src/app/api/v1/current.json/`, `…/current.geojson/`, `src/app/realtime.txt/` | die Routen |
 | `test/public-format.test.ts` | 26 Tests: Feldpositionen, Einheiten, Null-Verhalten, ETag/304 |
+
+## Befunde aus Livelauf und Review
+
+Die Unit-Tests konnten keinen dieser Punkte finden — sie brauchten entweder die echte
+Datenbank oder einen zweiten Blick auf den Vertrag.
+
+| Befund | Auswirkung | Behandlung |
+|---|---|---|
+| **Luftfeuchte fehlte.** HA schreibt diese Reihen nur bei Wertänderung; 99 % stand 28 h konstant und hatte im 6-h-Fenster keine Zeile | Endpunkt hätte `null` geliefert | Lesefenster `-7d`: der letzte Eintrag *ist* der Zustand |
+| **`windweg` ist ein Intervallwert**, kein Tagesakkumulator | `max()` ergab 0,4 km statt 13,4 km | Tagessumme |
+| **16 Stellen Scheingenauigkeit** aus der Einheitenumrechnung (`1.2222222222222239 °C`) | behauptete Präzision, die kein Sensor hat | `PRECISION` je Feld |
+| **realtime.txt stempelte mit der Uhr, nicht mit der Messung** | eine tote Station hätte wochenalte Werte als „soeben gemessen" ausgeliefert — und das Format hat kein `online`-Feld | Felder 1/2 aus `observed_at`; Feld 51 aus `isOnline()` statt nur aus der Offline-Meldung der Station |
+| **ETag war pro Request verschieden** (`generated_at` mit Millisekunden im Body) | `304` konnte nie greifen — genau der Vertrag, der in der Mail zugesagt ist | ETag über `snapshotIdentity()` (Payload ohne `generated_at`) |
+| **„Regen heute" wäre an trockenen Tagen `null`** | Der Mitternachts-Reset wird **einmal** geschrieben (`regen_tag`: 11,91 → 0 um 00:00); danach schweigt die Reihe. Am 22. und 25.–29.11. gab es keine einzige Zeile → „keine Daten" statt „0,0 mm", ausgerechnet beim Regen | Tagesabfrage mit Zustands-Fallback: steht der letzte bekannte Wert auf 0, ist er heute noch 0; ein veralteter Wert ≠ 0 bleibt `null`. Gleiches gilt für Sonnenscheindauer, Verdunstung und „Regen gestern" |
+| **3-h-Trend-Fenster konnte leer sein** (40-Minuten-Scheibe auf einer Reihe, die selten schreibt) | `null` → in realtime.txt `0.0`, und auf einem Trendfeld heißt das „gleichbleibend" | Referenz als Zustand lesen: `range(-7d, -3h) |> last()` |
+| **`If-Modified-Since` war dokumentiert, aber nicht implementiert** | Zusage ohne Deckung | implementiert (nur wenn `If-None-Match` fehlt, RFC 9110 §13.1.3) |
+| **Rohe Fehlermeldungen im öffentlichen Body** | InfluxDB-Transportfehler nennen internen Host und Port, Flux-Fehler den Bucket | nur noch Fehlercodes nach außen, Details ins Log |
+| Preflight trug `ETag: ""` und keine `Access-Control-Max-Age` | jeder bedingte Browser-Abruf zahlt einen Preflight | nur noch Access-Control-Header + `Max-Age` |
+| `observed_at` per Stringvergleich gewählt | `…:16Z` vs. `…:16.451585Z` — `'Z' > '.'` wählt den älteren | Vergleich über `Date.parse` |
+| `STATION_TZ` war einstellbar, der Flux-Kalendertag aber fest auf Berlin | Zeitstempel und „heute" wären auseinandergelaufen | Knopf entfernt, Zone konstant |
+| Per-Messung-Zeitstempel wurden ermittelt und weggeworfen | ein 28 h alter Wert stand neben `online: true`, ohne Unterscheidungsmöglichkeit | `measured_at`-Block je Feld |
+
+**Nicht übernommen, mit Beleg:** die Review hielt die Tagessumme für `windweg` für systematisch zu
+niedrig, weil HA unveränderte Werte unterdrückt. Gegenprobe über einen ganzen Tag: Rohsumme
+9,8305 km, lückenlos vorwärtsgefüllt 9,8333 km — **0,03 %**, eine Größenordnung unter der
+veröffentlichten Auflösung von 0,1 km. Die unterdrückten Intervalle sind die windstillen. Die
+Abfrage bleibt, der Beleg steht als Kommentar an der Stelle.
 
 ## Erfolgskriterien
 

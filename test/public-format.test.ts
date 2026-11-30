@@ -8,18 +8,21 @@ import {
   buildRealtimeTxt,
   compass16En,
   isOnline,
+  isoOrNull,
   msToKmh,
   realtimeDate,
   realtimeHhMm,
   realtimeTime,
   REALTIME_FIELD_COUNT,
   round,
+  snapshotIdentity,
   type PublicObservation,
   type Reading,
 } from "@/lib/public-format";
 import {
   etagFor,
   matchesEtag,
+  publicOptions,
   publicResponse,
 } from "@/lib/public-http";
 import { licenseMeta, stationMeta, type StationMeta } from "@/lib/station";
@@ -217,8 +220,10 @@ describe("buildRealtimeTxt (Cumulus layout)", () => {
     const f = buildRealtimeTxt(fullObservation(), STATION, NOW).trimEnd().split(" ");
     const at = (n: number) => f[n - 1]; // the wiki numbers fields from 1
 
+    // Fields 1/2 date the MEASUREMENT (observedAt = 20:10 Berlin), not the
+    // moment of the request (NOW = 20:12:12).
     expect(at(1)).toBe("30/11/26");
-    expect(at(2)).toBe("20:12:12");
+    expect(at(2)).toBe("20:10:00");
     expect(at(3)).toBe("5.4"); // temperature
     expect(at(4)).toBe("93"); // humidity, no decimals
     expect(at(5)).toBe("4.3"); // dew point
@@ -274,15 +279,33 @@ describe("buildRealtimeTxt (Cumulus layout)", () => {
     expect(f[13]).toBe("km/h"); // unit labels are always there
   });
 
-  it("sets the sensor-contact flag only when the station reports itself offline", () => {
-    const offline = { ...fullObservation(), stationOnline: false };
-    expect(buildRealtimeTxt(offline, STATION, NOW).trimEnd().split(" ")[50]).toBe("1");
+  it("flags lost contact when the station says so OR the snapshot went stale", () => {
+    const field51 = (obs: PublicObservation, now = NOW) =>
+      buildRealtimeTxt(obs, STATION, now).trimEnd().split(" ")[50];
+
+    expect(field51(fullObservation())).toBe("0");
+    expect(field51({ ...fullObservation(), stationOnline: false })).toBe("1");
+    // Unknown connectivity plus a fresh reading is not a failure claim.
+    expect(field51({ ...fullObservation(), stationOnline: null })).toBe("0");
+    // The station never got to report its own death — the age says it anyway.
     expect(
-      buildRealtimeTxt(fullObservation(), STATION, NOW).trimEnd().split(" ")[50],
-    ).toBe("0");
-    // Unknown connectivity is not a failure claim.
-    const unknown = { ...fullObservation(), stationOnline: null };
-    expect(buildRealtimeTxt(unknown, STATION, NOW).trimEnd().split(" ")[50]).toBe("0");
+      field51(fullObservation(), new Date(NOW.getTime() + 2 * 3600_000)),
+    ).toBe("1");
+  });
+
+  it("never stamps a stale snapshot with the current clock", () => {
+    // Station silent for two hours; the request happens now.
+    const stale = fullObservation();
+    const muchLater = new Date(NOW.getTime() + 2 * 3600_000); // 22:12 Berlin
+    const f = buildRealtimeTxt(stale, STATION, muchLater).trimEnd().split(" ");
+    expect(f[1]).toBe("20:10:00"); // the measurement, not 22:12
+    expect(f[50]).toBe("1"); // and it says so
+  });
+
+  it("falls back to the request clock only when nothing was measured at all", () => {
+    const f = buildRealtimeTxt(emptyObservation(), STATION, NOW).trimEnd().split(" ");
+    expect(f[0]).toBe("30/11/26");
+    expect(f[1]).toBe("20:12:12");
   });
 
   it("reports daylight from the station's coordinates, 0 without them", () => {
@@ -395,6 +418,38 @@ describe("buildCurrentJson", () => {
     expect(round(null, 1)).toBeNull();
     expect(round(0, 1)).toBe(0);
     expect(round(-1.25, 1)).toBe(-1.2); // half away from zero is not promised
+  });
+
+  it("publishes when each reading was last reported, in one ISO spelling", () => {
+    const obs = fullObservation();
+    // The station's `_zeitpunkt` series spell offsets as "+00:00".
+    expect(obs.today.temperatureMax.at).toContain("Z");
+    const payload = buildCurrentJson(
+      obs,
+      STATION,
+      licenseMeta(STATION),
+      NOW,
+    ) as Record<string, any>;
+
+    expect(payload.measured_at.temperature).toBe(T);
+    expect(payload.measured_at.humidity).toBe(T);
+    expect(payload.today.temperature_max_at).toMatch(/Z$/);
+
+    // A reading that is missing has no time either.
+    const empty = buildCurrentJson(
+      emptyObservation(),
+      STATION,
+      licenseMeta(STATION),
+      NOW,
+    ) as Record<string, any>;
+    expect(empty.measured_at.temperature).toBeNull();
+  });
+
+  it("normalises timestamps and rejects junk", () => {
+    expect(isoOrNull("2026-11-30T13:50:00+00:00")).toBe("2026-11-30T13:50:00.000Z");
+    expect(isoOrNull("2026-11-30T13:50:00Z")).toBe("2026-11-30T13:50:00.000Z");
+    expect(isoOrNull("gestern")).toBeNull();
+    expect(isoOrNull(null)).toBeNull();
   });
 
   it("reports both pressure reductions, separately named", () => {
@@ -522,6 +577,82 @@ describe("conditional requests", () => {
     expect(cached.status).toBe(304);
     expect(cached.body).toBeNull();
     expect(cached.headers.get("ETag")).toBe(etag);
+  });
+
+  it("keeps the ETag stable across requests on the same snapshot", () => {
+    // The payload carries `generated_at`, which differs on every request. If the
+    // tag were hashed over the rendered bytes, a 304 could never fire and the
+    // consumer would re-download the same snapshot on every poll.
+    const obs = fullObservation();
+    const first = buildCurrentJson(obs, STATION, licenseMeta(STATION), NOW);
+    const later = buildCurrentJson(
+      obs,
+      STATION,
+      licenseMeta(STATION),
+      new Date(NOW.getTime() + 37_000),
+    );
+
+    expect(first.generated_at).not.toBe(later.generated_at);
+    expect(snapshotIdentity(first)).toBe(snapshotIdentity(later));
+    expect(etagFor(snapshotIdentity(first))).toBe(
+      etagFor(snapshotIdentity(later)),
+    );
+
+    // …and the route's own wiring: same snapshot 37 s later → 304.
+    const etag = etagFor(snapshotIdentity(first));
+    const res = publicResponse(
+      new Request("https://example.invalid/", {
+        headers: { "If-None-Match": etag },
+      }),
+      JSON.stringify(later),
+      "application/json; charset=utf-8",
+      obs.observedAt,
+      snapshotIdentity(later),
+    );
+    expect(res.status).toBe(304);
+  });
+
+  it("changes the ETag when the snapshot itself changes", () => {
+    const a = buildCurrentJson(fullObservation(), STATION, licenseMeta(STATION), NOW);
+    const warmer = { ...fullObservation(), temperature: r(6.1) };
+    const b = buildCurrentJson(warmer, STATION, licenseMeta(STATION), NOW);
+    expect(snapshotIdentity(a)).not.toBe(snapshotIdentity(b));
+  });
+
+  it("honours If-Modified-Since, but only without If-None-Match", () => {
+    const body = "payload";
+    const since = new Date(T).toUTCString();
+    const ims = (headers: Record<string, string>) =>
+      publicResponse(
+        new Request("https://example.invalid/", { headers }),
+        body,
+        "text/plain; charset=utf-8",
+        T,
+      );
+
+    expect(ims({ "If-Modified-Since": since }).status).toBe(304);
+    // Older than the reading → the consumer's copy is out of date.
+    expect(
+      ims({ "If-Modified-Since": new Date(Date.parse(T) - 60_000).toUTCString() })
+        .status,
+    ).toBe(200);
+    // RFC 9110: a present If-None-Match wins, even when it does not match.
+    expect(
+      ims({ "If-None-Match": '"stale"', "If-Modified-Since": since }).status,
+    ).toBe(200);
+    expect(ims({ "If-Modified-Since": "kein Datum" }).status).toBe(200);
+  });
+
+  it("answers the CORS preflight with access-control headers only", () => {
+    const res = publicOptions();
+    expect(res.status).toBe(204);
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(res.headers.get("Access-Control-Allow-Headers")).toContain(
+      "If-None-Match",
+    );
+    expect(res.headers.get("Access-Control-Max-Age")).toBe("86400");
+    // An entity tag on a preflight is meaningless — and an empty one is worse.
+    expect(res.headers.get("ETag")).toBeNull();
   });
 
   it("omits Last-Modified when there is no observation time", () => {

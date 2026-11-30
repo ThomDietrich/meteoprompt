@@ -1,6 +1,7 @@
 import { getPublicObservation } from "@/lib/public-data";
-import { buildCurrentGeoJson } from "@/lib/public-format";
+import { buildCurrentGeoJson, snapshotIdentity } from "@/lib/public-format";
 import {
+  publicErrorBody,
   publicErrorStatus,
   publicOptions,
   publicResponse,
@@ -54,17 +55,17 @@ export async function GET(req: Request): Promise<Response> {
       JSON.stringify(feature, null, 2) + "\n",
       "application/geo+json; charset=utf-8",
       observation.observedAt,
+      // `generated_at` lives in properties — tag the snapshot, not the clock.
+      snapshotIdentity(feature.properties as Record<string, unknown>),
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error("[api/v1/current.geojson] query failed:", message);
-    return Response.json(
-      { error: "data_error", detail: message },
-      {
-        status: publicErrorStatus(error),
-        headers: { "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" },
-      },
-    );
+    const status = publicErrorStatus(error);
+    return Response.json(publicErrorBody(status), {
+      status,
+      headers: { "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" },
+    });
   }
 }
 

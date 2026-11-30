@@ -25,13 +25,22 @@ export interface StationMeta {
   longitude: number | null;
   /** Station elevation in metres above sea level. Null when unset. */
   elevationM: number | null;
-  /** IANA time zone the station reports its local day in. */
+  /**
+   * IANA zone the station's local day is measured in. NOT configurable: the
+   * Flux queries truncate the day with a hardcoded `Europe/Berlin` preamble, so
+   * an env override here would print timestamps in one zone while "rain today"
+   * and the day extremes belonged to another.
+   */
   timeZone: string;
   /** Free-text hardware/software description, or null. */
   hardware: string | null;
 }
 
-/** Default IANA zone — the station's local calendar day (rain today, extremes). */
+/**
+ * The station's local calendar day (rain today, day extremes, realtime.txt
+ * timestamps). Must stay in step with `TZ_PREAMBLE` in flux-helpers.ts, which
+ * is what truncates the day inside the queries.
+ */
 export const DEFAULT_TIME_ZONE = "Europe/Berlin";
 
 function str(name: string): string | null {
@@ -58,7 +67,7 @@ export function stationMeta(): StationMeta {
     latitude: num("STATION_LAT"),
     longitude: num("STATION_LON"),
     elevationM: num("STATION_ELEVATION_M"),
-    timeZone: str("STATION_TZ") ?? DEFAULT_TIME_ZONE,
+    timeZone: DEFAULT_TIME_ZONE,
     hardware: str("STATION_HARDWARE"),
   };
 }

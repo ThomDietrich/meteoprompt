@@ -164,7 +164,21 @@ export async function resolvePublicObservation(): Promise<PublicObservation> {
   |> max()
   |> keep(columns: ["entity_id", "_time", "_value"])`;
 
+  // The same accumulators read as STATES, for the dry-day case below.
+  const dailyTotalStateFlux = `${TZ_PREAMBLE}from(bucket: "${bucket}")
+  |> range(start: -30d)
+  |> filter(fn: (r) => r["_field"] == "value")
+  |> filter(fn: (r) => r["entity_id"] =~ /${whitelistRegex(dailyTotalIds)}/)
+  |> group(columns: ["entity_id"])
+  |> last()
+  |> keep(columns: ["entity_id", "_time", "_value"])`;
+
   // Wind run today: sum of the per-interval kilometres over the local day.
+  // Verified against the bucket: Home Assistant suppresses unchanged repeats, so
+  // a handful of intervals have no row — but those are the calm ones. Summing a
+  // full day raw gives 9.8305 km against 9.8333 km with every gap filled
+  // forward: 0.03 %, an order of magnitude below the 0.1 km this is published
+  // with. Filling forward would cost a second pass over the day for nothing.
   const windRunFlux = `${TZ_PREAMBLE}from(bucket: "${bucket}")
   |> range(start: today())
   |> filter(fn: (r) => r["_field"] == "value")
@@ -191,10 +205,23 @@ export async function resolvePublicObservation(): Promise<PublicObservation> {
   |> max()
   |> keep(columns: ["entity_id", "_time", "_value"])`;
 
-  // The 3-hour trend reference: the last reading in a ±20-min window around
-  // "3 hours ago". Two real readings, subtracted — nothing modelled.
+  // …and the accumulator's state as it stood at today's local midnight, i.e.
+  // yesterday's closing value — same dry-day problem as above, one day over.
+  const rainYesterdayStateFlux = `${TZ_PREAMBLE}from(bucket: "${bucket}")
+  |> range(start: -30d, stop: today())
+  |> filter(fn: (r) => r["_field"] == "value")
+  |> filter(fn: (r) => r["entity_id"] == "${DAILY_TOTAL.rainToday}")
+  |> group(columns: ["entity_id"])
+  |> last()
+  |> keep(columns: ["entity_id", "_time", "_value"])`;
+
+  // The 3-hour trend reference: the reading as it stood 3 hours ago. Read as a
+  // STATE (everything up to -3h, then last()), not as a narrow window around
+  // that moment — a 40-minute slice can be empty on a series that only writes
+  // when it changes, and the resulting null renders in realtime.txt as "0.0",
+  // which on a trend field is not a blank but a claim of "steady".
   const trendRefFlux = `${TZ_PREAMBLE}from(bucket: "${bucket}")
-  |> range(start: -3h20m, stop: -2h40m)
+  |> range(start: -7d, stop: -3h)
   |> filter(fn: (r) => r["_field"] == "value")
   |> filter(fn: (r) => r["entity_id"] =~ /${whitelistRegex([LATEST.pressureQff, LATEST.temperature])}/)
   |> group(columns: ["entity_id"])
@@ -213,6 +240,7 @@ export async function resolvePublicObservation(): Promise<PublicObservation> {
   const [
     latestRows,
     dailyTotalRows,
+    dailyTotalStateRows,
     dailyExtremeRows,
     extremeTimeRows,
     todayMinRows,
@@ -220,11 +248,13 @@ export async function resolvePublicObservation(): Promise<PublicObservation> {
     windRunToday,
     rainPeriodRows,
     rainYesterdayRows,
+    rainYesterdayStateRows,
     trendRefRows,
     connectionRows,
   ] = await Promise.all([
     runFluxEntityRows(latestFlux),
     runFluxEntityRows(dailyTotalFlux),
+    runFluxEntityRows(dailyTotalStateFlux),
     runFluxEntityRows(dailyExtremeFlux),
     runFluxEntityStateRows(extremeTimeFlux),
     runFluxEntityRows(todayMinFlux),
@@ -232,12 +262,14 @@ export async function resolvePublicObservation(): Promise<PublicObservation> {
     runFluxScalar(windRunFlux),
     runFluxEntityRows(rainPeriodFlux),
     runFluxEntityRows(rainYesterdayFlux),
+    runFluxEntityRows(rainYesterdayStateFlux),
     runFluxEntityRows(trendRefFlux),
     runFluxEntityStateRows(connectionFlux),
   ]);
 
   const latest = new Map(latestRows.map((r) => [r.entityId, r]));
   const totals = new Map(dailyTotalRows.map((r) => [r.entityId, r]));
+  const totalStates = new Map(dailyTotalStateRows.map((r) => [r.entityId, r]));
   const extremes = new Map(dailyExtremeRows.map((r) => [r.entityId, r]));
   const extremeTimes = new Map(extremeTimeRows.map((r) => [r.entityId, r.s]));
   const todayMin = new Map(todayMinRows.map((r) => [r.entityId, r]));
@@ -247,8 +279,29 @@ export async function resolvePublicObservation(): Promise<PublicObservation> {
 
   const live = (key: keyof typeof LATEST): Reading =>
     reading(latest.get(LATEST[key]));
-  const total = (key: keyof typeof DAILY_TOTAL): Reading =>
-    reading(totals.get(DAILY_TOTAL[key]));
+  /**
+   * A daily accumulator's total so far today.
+   *
+   * The reset to 0 at local midnight is written ONCE (verified: `regen_tag`
+   * drops 11.91 → 0 at 00:00); after that the series stays silent for as long
+   * as the value does not change. So a second dry day in a row has no row at
+   * all inside today, and a naive day-scoped read would publish `null` — "no
+   * data" — for a station that is working perfectly and simply has not seen
+   * rain. On the field people care about most, that is the worst possible
+   * answer.
+   *
+   * So: a row from today wins. Otherwise, if the accumulator's last known state
+   * is 0, it is still 0 today — it has not moved since. A non-zero stale state
+   * means the midnight reset never got recorded (station or HA down), and then
+   * we genuinely do not know: `null`.
+   */
+  const total = (key: keyof typeof DAILY_TOTAL): Reading => {
+    const id = DAILY_TOTAL[key];
+    const todayRow = totals.get(id);
+    if (todayRow) return reading(todayRow);
+    const state = totalStates.get(id);
+    return state && state.v === 0 ? { value: 0, t: state.t } : EMPTY_READING;
+  };
 
   /** A station-computed day extreme + the time from its `_zeitpunkt` series. */
   function stationExtreme(key: keyof typeof DAILY_EXTREME): DailyExtreme {
@@ -278,11 +331,27 @@ export async function resolvePublicObservation(): Promise<PublicObservation> {
     return current - before;
   }
 
-  // The snapshot is only as current as its newest live reading.
+  /**
+   * Yesterday's rain total — the same reasoning as `total()` above, shifted by a
+   * day: a row inside yesterday wins; failing that, an accumulator still sitting
+   * at 0 at midnight means yesterday was dry, and a stale non-zero value means
+   * the reset went unrecorded and we cannot say.
+   */
+  function yesterdayRain(): Reading {
+    const row = rainYesterdayRows[0];
+    if (row) return reading(row);
+    const state = rainYesterdayStateRows[0];
+    return state && state.v === 0 ? { value: 0, t: state.t } : EMPTY_READING;
+  }
+
+  // The snapshot is only as current as its newest live reading. Compared as
+  // instants, not as strings: InfluxDB drops trailing zeros from the fraction,
+  // so `…:16Z` and `…:16.451585Z` can meet in one result set and 'Z' > '.'
+  // would pick the earlier one.
   const observedAt =
     latestRows.length > 0
       ? latestRows.reduce(
-          (newest, r) => (r.t > newest ? r.t : newest),
+          (newest, r) => (Date.parse(r.t) > Date.parse(newest) ? r.t : newest),
           latestRows[0].t,
         )
       : null;
@@ -313,7 +382,7 @@ export async function resolvePublicObservation(): Promise<PublicObservation> {
     rainLastHour: live("rainLastHour"),
     rainWeek: reading(rainPeriod.get(RAIN_WEEK)),
     rainMonth: reading(rainPeriod.get(RAIN_MONTH)),
-    rainYesterday: reading(rainYesterdayRows[0]),
+    rainYesterday: yesterdayRain(),
     solarRadiation: live("solarRadiation"),
     solarRadiationMax: live("solarRadiationMax"),
     uvIndex: live("uvIndex"),
@@ -363,9 +432,4 @@ export async function getPublicObservation(
       });
   }
   return inflight;
-}
-
-/** Drop the cached snapshot (tests / manual refresh). */
-export function clearPublicObservationCache(): void {
-  cached = null;
 }

@@ -149,9 +149,24 @@ export function beaufort(ms: number): number {
   return i === -1 ? 12 : i;
 }
 
-/** Fixed-decimal number for realtime.txt; a missing value becomes neutral `0`. */
+/**
+ * Fixed-decimal number for realtime.txt; a missing value becomes neutral `0`.
+ * Non-finite values are treated as missing — `NaN.toFixed()` would put the
+ * literal string "NaN" into a numeric field and break a strict parser.
+ */
 function rt(v: number | null, digits: number): string {
-  return (v ?? 0).toFixed(digits);
+  return (v != null && Number.isFinite(v) ? v : 0).toFixed(digits);
+}
+
+/**
+ * Normalise a timestamp to one ISO-8601 spelling (UTC `Z`). The station's own
+ * `_zeitpunkt` series spell offsets as `+00:00` while InfluxDB returns `Z`;
+ * emitting both in one payload is awkward for a strict parser. Unparseable or
+ * absent → null.
+ */
+export function isoOrNull(t: string | null): string | null {
+  if (!t || Number.isNaN(Date.parse(t))) return null;
+  return new Date(t).toISOString();
 }
 
 /** Two-digit zero-padded integer. */
@@ -275,9 +290,9 @@ export const PRECISION: Record<string, number> = {
   cloud_base: 0,
 };
 
-/** Round to `digits` decimals; null stays null. */
+/** Round to `digits` decimals; null (or a non-finite value) stays null. */
 export function round(value: number | null, digits: number): number | null {
-  if (value == null) return null;
+  if (value == null || !Number.isFinite(value)) return null;
   const factor = 10 ** digits;
   return Math.round(value * factor) / factor;
 }
@@ -314,7 +329,7 @@ export function buildCurrentJson(
         : {}),
     },
     license,
-    observed_at: obs.observedAt,
+    observed_at: isoOrNull(obs.observedAt),
     generated_at: now.toISOString(),
     update_interval_s: UPDATE_INTERVAL_S,
     suggested_poll_interval_s: UPDATE_INTERVAL_S,
@@ -355,25 +370,72 @@ export function buildCurrentJson(
       ),
       cloud_base: v(obs.cloudBase, "cloud_base"),
     },
+    // When each reading was last reported. These series are STATES: Home
+    // Assistant writes them only when the value changes, so a humidity pegged
+    // at 99 % through a damp night is still the current value while its
+    // timestamp is hours old. Publishing the per-reading time lets a consumer
+    // see that for itself instead of having to trust `observed_at` (which is
+    // the NEWEST reading of the snapshot) for all of them.
+    measured_at: {
+      temperature: isoOrNull(obs.temperature.t),
+      apparent_temperature: isoOrNull(obs.apparentTemperature.t),
+      dew_point: isoOrNull(obs.dewPoint.t),
+      heat_index: isoOrNull(obs.heatIndex.t),
+      humidex: isoOrNull(obs.humidex.t),
+      wind_chill: isoOrNull(obs.windChill.t),
+      humidity: isoOrNull(obs.humidity.t),
+      wind_speed: isoOrNull(obs.windSpeed.t),
+      wind_gust: isoOrNull(obs.windGust.t),
+      wind_direction: isoOrNull(obs.windDirection.t),
+      wind_run: isoOrNull(obs.windRun.t),
+      pressure_qff: isoOrNull(obs.pressureQff.t),
+      pressure_qfe: isoOrNull(obs.pressureQfe.t),
+      rain_today: isoOrNull(obs.rainToday.t),
+      rain_rate: isoOrNull(obs.rainRate.t),
+      rain_last_hour: isoOrNull(obs.rainLastHour.t),
+      rain_week: isoOrNull(obs.rainWeek.t),
+      rain_month: isoOrNull(obs.rainMonth.t),
+      rain_yesterday: isoOrNull(obs.rainYesterday.t),
+      solar_radiation: isoOrNull(obs.solarRadiation.t),
+      solar_radiation_max: isoOrNull(obs.solarRadiationMax.t),
+      uv_index: isoOrNull(obs.uvIndex.t),
+      sunshine_today: isoOrNull(obs.sunshineToday.t),
+      evapotranspiration_today: isoOrNull(obs.evapotranspirationToday.t),
+      cloud_base: isoOrNull(obs.cloudBase.t),
+    },
     today: {
       temperature_min: round(obs.today.temperatureMin.value, 1),
-      temperature_min_at: obs.today.temperatureMin.at,
+      temperature_min_at: isoOrNull(obs.today.temperatureMin.at),
       temperature_max: round(obs.today.temperatureMax.value, 1),
-      temperature_max_at: obs.today.temperatureMax.at,
+      temperature_max_at: isoOrNull(obs.today.temperatureMax.at),
       wind_speed_max: round(obs.today.windSpeedMax.value, 1),
-      wind_speed_max_at: obs.today.windSpeedMax.at,
+      wind_speed_max_at: isoOrNull(obs.today.windSpeedMax.at),
       wind_gust_max: round(obs.today.windGustMax.value, 1),
-      wind_gust_max_at: obs.today.windGustMax.at,
+      wind_gust_max_at: isoOrNull(obs.today.windGustMax.at),
       pressure_qff_min: round(obs.today.pressureQffMin.value, 1),
-      pressure_qff_min_at: obs.today.pressureQffMin.at,
+      pressure_qff_min_at: isoOrNull(obs.today.pressureQffMin.at),
       pressure_qff_max: round(obs.today.pressureQffMax.value, 1),
-      pressure_qff_max_at: obs.today.pressureQffMax.at,
+      pressure_qff_max_at: isoOrNull(obs.today.pressureQffMax.at),
     },
     trend_3h: {
       pressure_qff: round(obs.trend3h.pressureQff, 1),
       temperature: round(obs.trend3h.temperature, 1),
     },
   };
+}
+
+/**
+ * The part of a payload that identifies the SNAPSHOT rather than the request:
+ * everything except `generated_at`, which carries the current clock and would
+ * otherwise differ on every single request.
+ *
+ * This is what the ETag is computed over. Hashing the rendered bytes instead
+ * would hand every caller a fresh tag each time, and `304 Not Modified` — the
+ * whole point of a polling consumer — could never fire.
+ */
+export function snapshotIdentity(payload: Record<string, unknown>): string {
+  const { generated_at: _generatedAt, ...rest } = payload;
+  return JSON.stringify(rest);
 }
 
 // ── C) /api/v1/current.geojson ──────────────────────────────────────────────
@@ -424,16 +486,21 @@ export function buildCurrentGeoJson(
 // ── B) /realtime.txt (Cumulus / WeeWX-crt mirror) ───────────────────────────
 
 /**
- * realtime.txt fields this station genuinely cannot fill. They are emitted as the
- * format's neutral `0` — NOT as an estimate. Documented here, in the response
- * headers of the route, and in docs/externe-datenbereitstellung.md.
+ * realtime.txt fields this station DELIBERATELY withholds or cannot produce at
+ * all. They are emitted as the format's neutral `0` — never as an estimate.
+ *
+ * This is not an exhaustive list of every `0` in the file: the format has no
+ * null, so ANY reading that happens to be missing also degrades to `0` (a
+ * missing bearing reads as due North, a missing Beaufort as calm, a missing
+ * 3-hour trend as "steady"). The JSON payload is the place to tell a genuine
+ * zero from an absent reading — there, absent is `null`.
  */
 export const REALTIME_NOT_PROVIDED = [
   { field: 21, name: "ryear", why: "kein Jahres-Akkumulator an der Station" },
   { field: 23, name: "intemp", why: "Innenraumwerte bewusst nicht veröffentlicht" },
   { field: 24, name: "inhum", why: "Innenraumwerte bewusst nicht veröffentlicht" },
   { field: 49, name: "forecastnumber", why: "keine Zambretti-Vorhersage an der Station" },
-  { field: 51, name: "SensorContactLost", why: "nur gesetzt, wenn die Station sich offline meldet" },
+  { field: 51, name: "SensorContactLost", why: "gesetzt, wenn die Station offline meldet ODER der Stand veraltet ist" },
   { field: 58, name: "IsSunny", why: "kein Sonnenschein-Flag an der Station" },
 ] as const;
 
@@ -459,6 +526,12 @@ export function buildRealtimeTxt(
 ): string {
   const tz = station.timeZone;
   const kmh = (r: Reading): number | null => msToKmh(r.value);
+  // Fields 1/2 date the MEASUREMENT, not the request. Stamping them with the
+  // current clock would present a snapshot from a dead station as a reading
+  // taken just now — and realtime.txt, unlike the JSON, has no `online` field
+  // for a consumer to check. Falling back to `now` only when nothing was read
+  // at all, where the sensor-contact flag below carries the warning instead.
+  const stamp = obs.observedAt ? new Date(obs.observedAt) : now;
   const dir = obs.windDirection.value;
   const compass = dir == null ? "N" : compass16En(dir);
   const daylight =
@@ -467,8 +540,8 @@ export function buildRealtimeTxt(
       : false;
 
   const fields: string[] = [
-    /*  1 */ realtimeDate(now, tz),
-    /*  2 */ realtimeTime(now, tz),
+    /*  1 */ realtimeDate(stamp, tz),
+    /*  2 */ realtimeTime(stamp, tz),
     /*  3 */ rt(obs.temperature.value, 1),
     /*  4 */ rt(obs.humidity.value, 0),
     /*  5 */ rt(obs.dewPoint.value, 1),
@@ -518,7 +591,9 @@ export function buildRealtimeTxt(
     /* 48 */ rt(obs.rainLastHour.value, 1),
     /* 49 */ "0", // forecastnumber — no Zambretti forecaster here
     /* 50 */ daylight ? "1" : "0",
-    /* 51 */ obs.stationOnline === false ? "1" : "0",
+    // Not only "the station said it is offline": a snapshot that has gone stale
+    // means contact IS lost, whether or not anyone got to record it.
+    /* 51 */ isOnline(obs, now) ? "0" : "1",
     /* 52 */ compass,
     /* 53 */ rt(obs.cloudBase.value, 0),
     /* 54 */ "m",
