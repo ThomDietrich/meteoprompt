@@ -1,6 +1,6 @@
 # Externe Datenbereitstellung — Vorschlag
 
-**Status:** A–D umgesetzt, Endpunkte live und geprüft (Iteration spec-18) · **Stand:** 2026-11-30
+**Status:** A–D umgesetzt, Endpunkte live und geprüft (Iteration spec-18) · **Stand:** 2026-12-01
 **Anlass:** Anfrage von Manuel Marmillod (wetter-uesslingen.ch, Üsslingen TG/Schweiz) vom 2026-11-30,
 die aktuellen Messwerte von wetter.nurzen.de auf seiner Europakarte anzeigen zu dürfen.
 
@@ -295,53 +295,54 @@ gebaut und aus dem Footer verlinkt.
 
 ## 10. Entwurf der Antwortmail
 
-> **Betreff:** Re: Wetterkarte — gerne, hier die Daten von wetter.nurzen.de
+> **Betreff:** Re: Wetterkarte: gerne, hier die Daten von wetter.nurzen.de
 >
 > Guten Tag Herr Marmillod,
 >
-> vielen Dank für Ihre Anfrage — und dafür, dass Sie vorher fragen. Sehr gerne: Sie dürfen die
-> aktuellen Messwerte der Station Riethnordhausen auf Ihrer Karte zeigen.
+> vielen Dank für Ihre Anfrage, und dafür, dass Sie vorher fragen. Sehr gerne: Sie dürfen die
+> aktuellen Messwerte der Station Riethnordhausen auf Ihrer Karte zeigen. Ich stelle sie unter
+> CC BY 4.0, mit Ihrer vorgeschlagenen Angabe „Quelle: wetter.nurzen.de (Riethnordhausen)" und
+> Link.
 >
-> **Zu Ihren Fragen:**
+> Drei Abrufwege, nehmen Sie den bequemsten:
 >
-> **1. Nutzung:** Ja, mit der von Ihnen vorgeschlagenen Quellenangabe „Quelle: wetter.nurzen.de
-> (Riethnordhausen)" und Link. Ich stelle die Werte ausdrücklich unter CC BY 4.0 — damit ist die
-> Freigabe auch schriftlich dokumentiert und nicht an eine E-Mail gebunden.
+> - `https://wetter.nurzen.de/realtime.txt`: das Cumulus-Format, das Ihre eigene Station ebenfalls
+>   ausliefert. Ihr Parser sollte die Datei ohne Änderung lesen können.
+> - `https://wetter.nurzen.de/api/v1/current.json`: JSON mit Einheiten, Tagesextrema und Trends.
+> - `https://wetter.nurzen.de/api/v1/current.geojson`: dieselben Werte als GeoJSON-Punkt.
 >
-> **2. Abrufdatei:** Ich richte Ihnen drei Varianten ein, suchen Sie sich die bequemste aus:
+> Alle 10 Minuten ist völlig in Ordnung. Schneller als alle 5 Minuten aktualisiert die Station
+> ohnehin nicht. Die Antworten haben `ETag` und `Last-Modified`: Wenn Sie mit `If-None-Match`
+> abfragen, bekommen Sie bei unveränderten Daten ein leeres `304`. Ein Limit brauche ich Ihnen
+> nicht zu setzen. Serverseitig holen und zwischenspeichern ist genau richtig.
 >
-> - `https://wetter.nurzen.de/realtime.txt` — exakt das Cumulus-/WeeWX-Format, das Ihre eigene
->   Station unter wetter-uesslingen.ch/realtime.txt ausliefert. Ihr vorhandener Parser sollte die
->   Datei also unverändert lesen können. Wind in km/h, Temperatur °C, Druck hPa (auf Meereshöhe
->   reduziert, QFF), Regen mm.
-> - `https://wetter.nurzen.de/api/v1/current.json` — JSON mit Zeitstempel, expliziten Einheiten,
->   Stationskoordinaten und Lizenzangabe in der Antwort; zusätzlich Tagesminimum/-maximum,
->   3-Stunden-Trends und beide Druckangaben (QFF und QFE, getrennt benannt).
-> - `https://wetter.nurzen.de/api/v1/current.geojson` — dieselben Werte als GeoJSON-`Feature`,
->   falls Ihre Karte eine Punktquelle direkt laden kann.
+> Eine Bitte habe ich: Fällt die Station aus, bleibt der Zeitstempel auf dem letzten Messwert
+> stehen, und das JSON meldet `"online": false`. Zeigen Sie Werte, die älter als etwa 30 Minuten
+> sind, bitte als „keine Daten" statt als aktuellen Messwert.
 >
-> Die Koordinaten in den Antworten sind bewusst auf die Ortslage gerundet, nicht auf den
-> Sensorstandort — für eine Übersichtskarte sollte das genügen.
+> Eine Webcam betreiben wir nicht. Da muss ich Sie leider enttäuschen.
 >
-> **Abrufintervall:** Alle 10 Minuten ist völlig in Ordnung — alle 5 Minuten ebenfalls, denn
-> schneller aktualisiert die Station ohnehin nicht. Die Antworten tragen `ETag` und
-> `Last-Modified`; wenn Sie mit `If-None-Match` abfragen, bekommen Sie bei unveränderten Daten ein
-> schlankes `304`. Ein Limit brauche ich Ihnen nicht zu setzen. Ihr Vorgehen — serverseitig holen,
-> zwischenspeichern, Besucher greifen nie direkt zu — ist genau richtig.
->
-> Ein Hinweis noch: Sollte die Station einmal ausfallen, bleibt der Zeitstempel ehrlich stehen und
-> das JSON meldet `"online": false`. Bitte zeigen Sie Werte, die älter als etwa 30 Minuten sind,
-> lieber als „keine Daten" an als als aktuellen Messwert.
->
-> **3. Webcam:** Eine Webcam betreiben wir derzeit nicht — da muss ich Sie leider enttäuschen.
->
-> Die drei URLs sind ab sofort erreichbar. Falls
-> Sie ein anderes Format oder zusätzliche Größen brauchen (UV, Sonnenstunden, Taupunkt,
-> Evapotranspiration und einiges mehr liegen vor), sagen Sie einfach Bescheid.
+> Felder, Einheiten und Lizenz stehen dauerhaft auf https://wetter.nurzen.de/daten. Brauchen Sie
+> weitere Größen (UV, Sonnenstunden, Taupunkt und einiges mehr), sagen Sie Bescheid.
 >
 > Viele Grüße
 > [Name]
-> Wetterstation Riethnordhausen — https://wetter.nurzen.de
+> Wetterstation Riethnordhausen, https://wetter.nurzen.de
+
+**Zum Entwurf.** 228 Wörter; die Fassung vom 30.11. hatte 397. Getragen wird die Kürzung von der
+Seite [`/daten`](../src/app/daten/page.tsx): die Aufzählung der Einheiten, der Hinweis auf die
+bewusst auf die Ortslage gerundeten Koordinaten und die getrennten Druckangaben QFF/QFE stehen
+dort nachlesbar und bleiben dort, auch wenn die Mail längst verschollen ist. Das ist ohnehin der
+bessere Ort dafür: eine Lizenz, die nur in einer E-Mail an eine Person existiert, ist keine.
+
+Bewusst stehen geblieben ist der Absatz zum Zeitstempel. Er ist der einzige, der beide Seiten
+schützt: ohne ihn zeigt die fremde Karte im Störungsfall alte Werte als aktuelle, unter unserem
+Namen.
+
+**Vor dem Versand deployen.** Die drei URLs und der Verweis auf `/daten` stimmen erst ab dem
+Rollout von `a657c94` und den folgenden Commits. Bis dahin liefert die Live-Seite den Wind
+3,6-fach zu hoch (siehe [spec-19 ⓪](./iterations/2026-12-01_spec-19_messwert-robustheit.md)) —
+genau die Größe, die auf der fremden Karte landen soll.
 
 ---
 
