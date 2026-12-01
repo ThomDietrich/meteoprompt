@@ -21,8 +21,15 @@
  *   these entities are NOT in the metric catalog (event values, not chartable series).
  * - `rainWeek` / `rainMonth` — rain since the start of the local calendar week / month,
  *   from the robust `regen_tag` accumulator (difference+sum over the truncated range).
- * - `connection` — station connectivity (`verbindung`, on/off `_field == "state"`) as a
- *   text status ("Online"/"Offline"), not a number.
+ * - `connection` — station health as a text status, not a number. Two things in one
+ *   cell: reachability (`verbindung`, on/off `_field == "state"`) and the cross-check
+ *   guard from spec-19 ③, which recomputes QFF and QNH from QFE + station height
+ *   (+ temperature for QFF) and holds them against what the station reports. Both are
+ *   statements about whether the station is doing its job, and an online station that
+ *   reports an impossible pressure is not healthy. Bespoke — it reads several entities
+ *   at once, QFE and QNH among them, which are no Kennwerte of their own.
+ *   `src/lib/plausibility.ts` holds the formulas, the tolerances, the composition rules
+ *   (`stationCell`) and the three further checks that were measured and then dropped.
  */
 export type KennwertAggregation =
   | "latest"
@@ -81,6 +88,10 @@ export const KENNWERTE: KennwertDef[] = [
   { key: "solar_radiation", label: "Sonne", icon: "Sun", aggregation: "latest", secondary: "todayMax" },
   { key: "sunshine_duration", label: "Sonnenstunden", icon: "SunDim", aggregation: "todayTotal", secondary: "sunshinePct" },
   { key: "uv_index", label: "UV", icon: "SunMedium", aggregation: "latest", secondary: "todayMax" },
+  // Erreichbarkeit UND der Plausibilitäts-Wächter aus spec-19 ③ — siehe oben bei
+  // `connection`. Der Wächter steht bewusst in dieser Zeile und nicht in einer
+  // Diagrammkarte: der QFF-Fehler lief monatelang mit, weil niemand hinsah — ein
+  // Befund muss dort auftauchen, wo man ohnehin hinschaut.
   { key: "connection", label: "Station", icon: "Antenna", aggregation: "connection" },
 ];
 

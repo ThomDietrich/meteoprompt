@@ -15,6 +15,8 @@ import {
 } from "@/lib/influx";
 import { planHistory } from "@/lib/history";
 import { KENNWERTE, type KennwertValue } from "@/lib/kennwerte";
+import { evaluatePlausibility, stationCell } from "@/lib/plausibility";
+import { stationMeta } from "@/lib/station";
 import { groupShowers, SHOWER_MIT_HOURS } from "@/lib/shower";
 import {
   applyTransform,
@@ -1164,6 +1166,23 @@ export async function resolveKennwerte(): Promise<KennwertValue[]> {
   |> keep(columns: ["entity_id", "_time", "_value"])`
     : null;
 
+  // Plausibility guard (spec-19 ③): QFE and QNH are no Kennwerte of their own, so
+  // the guard reads them here. QFF, temperature and dew point it takes from the
+  // `latest` set. -30d + group/last for the same reason the second stage uses it:
+  // these write only on change, and a 30-day range spans storage shards.
+  const qfeCat = getByKey("pressure");
+  const qnhCat = getByKey("altimeter");
+  const plausibilityFlux =
+    hasConnection && qfeCat && qnhCat
+      ? `${TZ_PREAMBLE}from(bucket: "${bucket}")
+  |> range(start: -30d)
+  |> filter(fn: (r) => r["_field"] == "value")
+  |> filter(fn: (r) => r["entity_id"] == "${qfeCat.entityId}" or r["entity_id"] == "${qnhCat.entityId}")
+  |> group(columns: ["entity_id"])
+  |> last()
+  |> keep(columns: ["entity_id", "_time", "_value"])`
+      : null;
+
   // Wind-direction steadiness (spec-10): two today-scoped scalars — the mean of
   // cos(θ) and sin(θ) over the raw directions. The resultant length
   // r = √(mc²+ms²) is the directional constancy (0 = constantly shifting,
@@ -1195,6 +1214,7 @@ export async function resolveKennwerte(): Promise<KennwertValue[]> {
     showerStateRows,
     rainPeriodRows,
     connectionRows,
+    plausibilityRows,
   ] = await Promise.all([
     runFluxEntityRows(latestFlux),
     rainFlux ? runFluxPoints(rainFlux) : Promise.resolve([]),
@@ -1212,6 +1232,7 @@ export async function resolveKennwerte(): Promise<KennwertValue[]> {
     connectionFlux
       ? runFluxEntityStateRows(connectionFlux)
       : Promise.resolve([]),
+    plausibilityFlux ? runFluxEntityRows(plausibilityFlux) : Promise.resolve([]),
   ]);
 
   const latestByEntity = new Map(latestRows.map((r) => [r.entityId, r]));
@@ -1255,6 +1276,9 @@ export async function resolveKennwerte(): Promise<KennwertValue[]> {
   );
   const rainPeriodByEntity = new Map(
     rainPeriodRows.map((r) => [r.entityId, r]),
+  );
+  const plausibilityByEntity = new Map(
+    plausibilityRows.map((r) => [r.entityId, r]),
   );
   const connectionState = connectionRows[0]?.s;
   const connectionTime = connectionRows[0]?.t ?? null;
@@ -1407,15 +1431,35 @@ export async function resolveKennwerte(): Promise<KennwertValue[]> {
     }
 
     if (def.aggregation === "connection") {
-      const online = connectionState === "on";
+      // Two statements about the same thing: is the station reachable, and is
+      // what it reports possible. The guard reads its inputs through the
+      // catalog, not through a second hardcoded list of entity ids — so a
+      // renamed entity breaks in ONE place.
+      const liveOf = (key: string) => {
+        const c = getByKey(key);
+        return c ? (latestByEntity.get(c.entityId) ?? null) : null;
+      };
+      const cell = stationCell(
+        connectionState,
+        evaluatePlausibility({
+          elevationM: stationMeta().elevationM,
+          qfe: qfeCat
+            ? (plausibilityByEntity.get(qfeCat.entityId)?.v ?? null)
+            : null,
+          qnh: qnhCat
+            ? (plausibilityByEntity.get(qnhCat.entityId)?.v ?? null)
+            : null,
+          qff: liveOf("barometer")?.v ?? null,
+          temperature: liveOf("outdoor_temperature")?.v ?? null,
+        }),
+      );
       return {
         key: def.key,
         label: def.label,
         unit: "",
         value: null,
         t: connectionTime,
-        text: connectionState == null ? "—" : online ? "Online" : "Offline",
-        ...(connectionState == null ? {} : { ok: online }),
+        ...cell,
       };
     }
 

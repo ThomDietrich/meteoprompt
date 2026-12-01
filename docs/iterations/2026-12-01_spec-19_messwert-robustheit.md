@@ -1,6 +1,6 @@
 # Iteration spec-19 — Messwert-Robustheit: Schreiblücken, Druckbezug, Windeinheit
 
-> **Status:** aktiv — 2026-12-01 (⓪ ① ② ④ umgesetzt · ③ offen · ⑤ ⑥ dokumentiert)
+> **Status:** ✅ abgeschlossen — 2026-12-01 (⓪ ① ② ③ ④ umgesetzt · ⑤ dokumentiert · ⑥ an der Station offen)
 >
 > Anlass: die Arbeit an [spec-18](./2026-11-30_spec-18_oeffentliche-datenendpunkte.md).
 > Beim Prüfen der öffentlichen Endpunkte fielen sieben Befunde auf, die **nicht** die
@@ -153,20 +153,92 @@ Geprüft, weil der naheliegende Reflex ist, die Entity passend zu benennen:
   `state_class`. Für einen Intervallwert wäre `measurement` die semantisch richtige Angabe.
   Wir lesen `state_class` nirgends, also rein kosmetisch — notiert, nicht angefasst.
 
-## ③ Keine Plausibilitätsprüfung für den Druck ⬜
+## ③ Plausibilitätsprüfung für den Druck ✅
 
-**Status:** offen.
+**Status:** umgesetzt — als Kennwert-Kachel „Plausibilität".
 
 Der QFF-Fehler lief monatelang mit, und der Konsolen-Offset sprang im September zweimal
-(12,40 → 11,40 → 10,00), ohne dass irgendetwas angeschlagen hat. Eine billige
-Wächterregel hätte **beide** Fehler dieser Session gefangen:
+(12,40 → 11,40 → 10,00), ohne dass irgendetwas angeschlagen hat. Nichts im Stack hat je
+einen Messwert gegen einen anderen gehalten.
 
-- QFF − QFE muss für 156 m zwischen 17 und 21 hPa liegen (theoretisch 19,96 bei 0,5 °C).
-- QFF darf von QNH nicht mehr als 2 hPa abweichen.
-- Windweg ≈ Mittelwind × 24 h (fängt einen Einheitenfehler um Faktor 3,6).
+**Die Idee.** Die drei Druckwerte sind keine drei Messungen, sondern **eine** Messung (QFE,
+der Stationsdruck) plus zwei Reduktionen mit bekannten Formeln. Zwei davon lassen sich also
+aus der dritten nachrechnen — und beide stammen aus demselben Fünf-Minuten-Archivsatz, ihre
+Zeitstempel liegen Millisekunden auseinander.
 
-Ins Verifikations-Gate passt das **nicht** — das darf keine DB brauchen. Denkbar als
-Kachel im Dashboard oder als Template-Alarm in Home Assistant.
+| Prüfung | Formel | Toleranz | gemessene Übereinstimmung |
+|---|---|---|---|
+| QFF | `QFE · exp(h / (29,263 · T))` — WeeWX, echte Temperatur | ±1,5 hPa | −0,014 … +0,022 hPa |
+| QNH | `QFE / (1 − 0,0065·h / 288,15)^5,2559` — Normatmosphäre | ±0,5 hPa | +0,020 … +0,037 hPa |
+
+Warum die QFF-Toleranz das Hundertfache der gemessenen Abweichung ist: WeeWX reduziert mit
+der Temperatur von **vor zwölf Stunden**, wir vergleichen gegen die aktuelle, und
+`d(Δ)/dT ≈ Δ/T ≈ 0,073 hPa/K` — ein Tagesgang von 15 K verschiebt die Erwartung damit um gut
+1 hPa ganz von allein. Mit der Genauigkeit der Formel hat die Toleranz nichts zu tun.
+
+**Gegenprobe am echten Fehler.** Messsatz vom 29.11.2026, 08:00 UTC, also vor der Korrektur
+(QFE 1013,3125 · QFF 1023,3126 · QNH 1032,2879 · T −5,25 °C): QFF-Abweichung **−10,37 hPa**,
+fast das Siebenfache der Toleranz — QNH gleichzeitig +0,026 hPa. Der Wächter hätte nicht
+knapp, sondern eindeutig angeschlagen, und zwar an der richtigen der beiden Größen. Genau
+dieser Messsatz steht als Regressionstest in `test/plausibility.test.ts`.
+
+**Wo sie sitzt.** In der **Station-Zelle** der Kennwert-Zeile, zusammen mit der
+Erreichbarkeit — nicht in einer eigenen. Bewusst auch **nicht** als Diagrammkarte: der
+QFF-Fehler lief monatelang mit, weil niemand hinsah; ein Befund muss dort auftauchen, wo man
+ohnehin hinschaut.
+
+Der erste Anlauf war eine 19. Zelle „Plausibilität“. Das ging aus zwei Gründen nicht auf:
+19 ist eine Primzahl, also lässt **jede** Spaltenzahl des Rasters (2 / 3 / 4 / 6) eine
+einzelne Kachel allein auf der letzten Reihe stehen — und inhaltlich sind „ist die Station
+erreichbar“ und „ist glaubhaft, was sie meldet“ zwei Aussagen über dieselbe Sache. Eine
+erreichbare Station, die Unmögliches meldet, ist nicht gesund. Also gefaltet; die Zeile hat
+wieder 18 Zellen und geht bei 6, 3 und 2 Spalten glatt auf.
+
+Die Faltung ist eine eigene reine Funktion (`stationCell`), damit die Regeln im Gate liegen:
+
+| Zustand | Text | Farbe | zweite Zeile |
+|---|---|---|---|
+| online, alles plausibel | `Online` | grün | `QFF +0,00 · QNH +0,02 hPa` |
+| online, Befund | `Online · 1 Befund` | rot | `QFF -10,4 hPa (max. ±1,5)` |
+| offline | `Offline` | rot | — keine |
+| unbekannt | `—` | neutral | — keine |
+
+Zwei Entscheidungen darin: Bei einem Befund trägt der **Text** ihn, nicht allein die Farbe —
+ein rotes „Online“ für sich läse sich als Widerspruch. Und offline gibt es **keine** zweite
+Zeile: was der Wächter gerechnet hat, stammt dann aus Messwerten unbekannten Alters, und neben
+„Offline“ zu stellen würde eine aktuelle Prüfung vorgaukeln, die nicht stattgefunden hat.
+
+Live geprüft am 01.12.2026, 02:06 Uhr — die Werte stimmen mit dem InfluxDB-Rohstand überein:
+
+```
+STATION
+Online                                     (grün)
+QFF +0,00 · QNH +0,02 hPa
+  Tooltip: QFF gegen QFE + 156 m + Temperatur: +0,00 hPa (Toleranz ±1,50) — in Ordnung
+           QNH gegen QFE + 156 m (Normatmosphäre): +0,02 hPa (Toleranz ±0,50) — in Ordnung
+```
+
+Fehlt die Stationshöhe (`STATION_ELEVATION_M`), steht dort „nicht prüfbar“ — geraten wird
+nichts, auch keine Höhe, und die Station gilt deshalb nicht als krank. Dasselbe gilt für
+jeden einzelnen fehlenden Messwert: er legt nur seine eigene Prüfung still, nie die andere.
+
+Die Rechnung selbst ist eine reine Funktion ohne DB, Uhr und Umgebung
+(`src/lib/plausibility.ts`) — deshalb liegt der Wächter **vollständig im Verifikations-Gate**,
+obwohl das keine Datenbank haben darf. Nur das Einlesen der Werte braucht die DB.
+
+### ③a Drei weitere Prüfungen — gemessen und wieder verworfen
+
+Der ursprüngliche Vorschlag enthielt mehr. Gegen die Datenbank gehalten, hält davon nichts:
+
+| Vorschlag | Messung | Urteil |
+|---|---|---|
+| **Windweg ≈ Mittelwind × 24 h** (fängt einen Einheitenfehler um 3,6) | Das Verhältnis lief über zehn Tage 0,30 … 0,97 — Anlaufschwelle des Schalensterns an ruhigen Tagen, dazu der nach oben verzerrte Mittelwert (HA unterdrückt unveränderte Werte). Ein 3,6-Fehler läge bei 0,08 … 0,27. | **Verworfen** — die Bänder berühren sich fast, der Wächter würde an ruhigen Tagen falschen Alarm schlagen. |
+| **Böe ≥ Wind** | Über 14 Tage lag die Böe mindestens einmal **1,93 km/h unter** dem Fünf-Minuten-Maximum des Mittelwinds. | **Verworfen** — die beiden Reihen werden unabhängig gemeldet, gepaarte Fenster enthalten keine gleichzeitigen Werte. |
+| **Taupunkt ≤ Temperatur** | Physikalisch sauber (engste Annäherung in 14 Tagen: 0,167 K darunter, an Tagen mit 99 % Feuchte) — aber der Taupunkt wird nur bei Änderung geschrieben, der jüngste Taupunkt und die jüngste Temperatur liegen also Stunden auseinander. In einer klaren Nacht fällt die Temperatur in dieser Zeit mehrere K. | **Verworfen** — eine Toleranz, die das überlebt, fängt nichts mehr. |
+| **QFF − QFE zwischen 17 und 21 hPa** (feste Spanne) | Die Spanne stimmt für 156 m über −15 … +38 °C (17,5 … 21,2 hPa). | **Ersetzt** — die Erwartung aus der echten Temperatur auszurechnen ist genauso billig und eine Größenordnung schärfer. |
+
+Alle vier Gründe stehen im Kopfkommentar von `src/lib/plausibility.ts`, damit sie beim
+nächsten Anlauf nicht noch einmal gemessen werden müssen.
 
 ## ④ Die Kennwert-Kachel „Luftdruck" zeigte QFE ✅
 
@@ -211,14 +283,17 @@ alles, was die Konsole direkt ausliest, ebenfalls.
 
 ---
 
-## Verifikations-Gate (⓪ ① ② ④)
+## Verifikations-Gate (⓪ ① ② ③ ④)
 
 ```
 docker compose run --rm web npm run typecheck   → Exit 0
-docker compose run --rm web npm run test        → Exit 0  (15 Dateien, 154 Tests)
+docker compose run --rm web npm run test        → Exit 0  (16 Dateien, 173 Tests)
 docker compose run --rm web npm run build       → Exit 0
 ```
 
 Neue Tests: `missingEntityIds` (4 Fälle: nichts fehlt, Auswahl, Reihenfolge/Duplikate,
-unbekannte Rückgaben) in `test/flux-helpers.test.ts`; die Druck-Zuordnung in
-`test/catalog.test.ts`; drei Wind-Regressionstests in `test/public-format.test.ts`.
+unbekannte Rückgaben) in `test/flux-helpers.test.ts`; die Druck-Zuordnung und die
+Mengen-Serien in `test/catalog.test.ts`; drei Wind-Regressionstests in
+`test/public-format.test.ts`; der ganze Wächter samt Formeln, Toleranzgrenzen,
+fehlenden Eingaben, der Faltung in die Station-Zelle und dem echten Fehler vom 29.11. in
+`test/plausibility.test.ts`.
