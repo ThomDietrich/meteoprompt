@@ -173,12 +173,17 @@ export async function resolvePublicObservation(): Promise<PublicObservation> {
   |> last()
   |> keep(columns: ["entity_id", "_time", "_value"])`;
 
-  // Wind run today: sum of the per-interval kilometres over the local day.
-  // Verified against the bucket: Home Assistant suppresses unchanged repeats, so
-  // a handful of intervals have no row — but those are the calm ones. Summing a
-  // full day raw gives 9.8305 km against 9.8333 km with every gap filled
-  // forward: 0.03 %, an order of magnitude below the 0.1 km this is published
-  // with. Filling forward would cost a second pass over the day for nothing.
+  // Wind run today: sum of the per-interval kilometres over the local day —
+  // `windweg` is NOT an accumulator, see catalog.ts.
+  //
+  // Home Assistant suppresses unchanged repeats, so a fair share of the day's
+  // five-minute intervals carry no row at all (172 of 288 on 30.11.2026, one of
+  // the gaps 6.6 h long), and summing raw counts a suppressed interval as zero.
+  // Measured, it barely moves the published figure: 29.11. gave 9.8305 km raw
+  // against 9.8333 km gap-filled (0.03 %), 30.11. 20.52 km raw against 20.11 km
+  // on a filled five-minute grid (2 %) — and that grid is no clean upper bound
+  // either, since `last()` per slot drops records that share one. Both stay well
+  // inside the 0.1 km this is published with, so no second pass over the day.
   const windRunFlux = `${TZ_PREAMBLE}from(bucket: "${bucket}")
   |> range(start: today())
   |> filter(fn: (r) => r["_field"] == "value")

@@ -1,6 +1,6 @@
 # Iteration spec-19 — Messwert-Robustheit: Schreiblücken, Druckbezug, Windeinheit
 
-> **Status:** aktiv — 2026-12-01 (⓪ ① ④ umgesetzt · ② ③ offen · ⑤ ⑥ dokumentiert)
+> **Status:** aktiv — 2026-12-01 (⓪ ① ② ④ umgesetzt · ③ offen · ⑤ ⑥ dokumentiert)
 >
 > Anlass: die Arbeit an [spec-18](./2026-11-30_spec-18_oeffentliche-datenendpunkte.md).
 > Beim Prüfen der öffentlichen Endpunkte fielen sieben Befunde auf, die **nicht** die
@@ -89,14 +89,69 @@ Abfrage (`todayTotal`, `range(start: today())` über den Tageszähler
 Mitternacht ist die Summe von *gestern*. Ihn als heutigen zu zeigen wäre falsch, und eine
 „0" ohne Messung wäre eine Behauptung. „—" ist hier die ehrliche Anzeige.
 
-## ② `windweg` ist im Katalog falsch beschrieben ⬜
+## ② `windweg` war im Katalog falsch beschrieben ✅
 
-**Status:** offen.
+**Status:** umgesetzt (Commit folgt unten).
 
-`catalog.ts` führt `windweg` als „Windweg (Tag)" mit `max`/`1d`. Die Reihe ist aber kein
-Tageszähler, sondern ein **Intervallwert** — das Diagramm zeigt damit das stärkste
-Fünf-Minuten-Intervall statt der Tagesstrecke. Beleg vom 30.11.2026: 19,6 km als Summe
-gegen rund 0,4 km als Maximum. Nötig ist `sum`; erst dann stimmt auch das Label.
+`catalog.ts` führte `windweg` als „Windweg (Tag)" mit `max`/`1d`. Die Reihe ist aber kein
+Tageszähler, sondern ein **Intervallwert**: der Weg eines ~5-Minuten-Archivintervalls. Das
+Diagramm zeigte damit die stärksten fünf Minuten des Tages statt der Tagesstrecke.
+
+**Beleg** (30.11.2026, lokaler Tag, 172 Zeilen):
+
+| Kennzahl | Wert |
+|---|---|
+| Summe | **20,52 km** |
+| Maximum | 0,38 km |
+| Mittel je Zeile | 0,119 km |
+| Zeilenabstand | 119× 5 min, 41× 4 min, dazu eine Lücke von 6,6 h |
+
+Die Reihe schwankt, sie steigt nicht: die Zwei-Stunden-Maxima des Tages laufen
+0,014 → 0,023 → 0,090 → 0,141 → 0,380 → 0,373 → 0,256 → 0,239 → 0,280. Dazu trägt die
+Entity weder ein `_tag`-Suffix noch eine `state_class`, anders als `regen_tag`,
+`sonnenscheindauer_tag` und `evapotranspiration_tag`.
+
+**Maßnahme.** `max`/`1d` → `sum`/`1d`, und **kein** `rainCounter` — das Flag setzt
+`difference(nonNegative)` davor und ist nur für die monotonen Tageszähler richtig. Label
+„Windweg (Tag)" → „Windweg": der Zeitraum kommt aus dem Fenster, nicht aus der Größe —
+genauso tragen die drei Akkumulatoren kein „Tag" im Label, während die echten Tages-Entities
+(`aussentemperatur_tagesmaximum` → „Tageshöchsttemperatur") es führen.
+
+**Nachgeprüft** gegen die laufende InfluxDB über `/api/chart`, Tagesbalken der letzten fünf Tage:
+
+| | 27.11. | 28.11. | 29.11. | 30.11. | 01.12. (laufend) |
+|---|---|---|---|---|---|
+| `sum` (neu) | 45,91 km | 60,18 km | 9,83 km | **20,52 km** | 2,70 km |
+| `max` (alt) | 0,36 km | 0,53 km | 0,27 km | 0,38 km | 0,33 km |
+
+Die `max`-Reihe ist eine fast waagerechte Linie zwischen 0,27 und 0,53 km — sie hat über den
+Wind der Tage nichts ausgesagt. Der 30.11.-Wert deckt sich mit der direkten Messung in der
+Datenbank, der 29.11.-Wert (9,83 km) mit der Zahl, die im öffentlichen Endpunkt steht.
+
+**Nicht umbenannt:** die Entity `garten_ventus_w830_windweg` und der Katalogschlüssel
+`wind_run`. Begründung im Abschnitt ②a direkt darunter.
+
+### ②a Zur Namensfrage
+
+Geprüft, weil der naheliegende Reflex ist, die Entity passend zu benennen:
+
+- **Die Entity ist schon konsistent.** Im Feed tragen Tagesakkumulatoren `_tag`
+  (`regen_tag`, `sonnenscheindauer_tag`, `evapotranspiration_tag`) und Tagesextrema
+  `_tagesmaximum`/`_tagesminimum` (`aussentemperatur_tagesmaximum`,
+  `boengeschwindigkeit_tagesmaximum`). Momentan- und Intervallwerte tragen **kein** Suffix
+  (`regenrate`, `windgeschwindigkeit`, `sonnenstrahlung` — und `windweg`). `windweg` sagt
+  damit durch das *Fehlen* des Suffixes genau das Richtige. Falsch war nie der Name, sondern
+  das Label und die Aggregation im Katalog.
+- **Umbenennen wäre teuer.** `entity_id` ist in InfluxDB Teil des Series-Keys — eine
+  Umbenennung spaltet die Historie (ab 2022-09-12) in zwei Reihen, genau das Problem, das wir
+  beim Wind-`_measurement` bewusst vermieden haben. Jede Abfrage bräuchte danach beide Namen.
+- **Der Katalogschlüssel `wind_run` muss bleiben.** Er ist der Feldname im öffentlichen JSON
+  (`wind_run`, dokumentiert auf `/daten` und in der Mail an wetter-uesslingen.ch) und der
+  übliche Begriff in WeeWX und Cumulus. Eine Umbenennung wäre ein Bruch an einer Schnittstelle,
+  die gerade nach außen gegeben wurde.
+- **Offene Kleinigkeit an der Station:** `windweg` führt `device_class = distance`, aber keine
+  `state_class`. Für einen Intervallwert wäre `measurement` die semantisch richtige Angabe.
+  Wir lesen `state_class` nirgends, also rein kosmetisch — notiert, nicht angefasst.
 
 ## ③ Keine Plausibilitätsprüfung für den Druck ⬜
 
@@ -156,11 +211,11 @@ alles, was die Konsole direkt ausliest, ebenfalls.
 
 ---
 
-## Verifikations-Gate (⓪ ① ④)
+## Verifikations-Gate (⓪ ① ② ④)
 
 ```
 docker compose run --rm web npm run typecheck   → Exit 0
-docker compose run --rm web npm run test        → Exit 0  (15 Dateien, 152 Tests)
+docker compose run --rm web npm run test        → Exit 0  (15 Dateien, 154 Tests)
 docker compose run --rm web npm run build       → Exit 0
 ```
 

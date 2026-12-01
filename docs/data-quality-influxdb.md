@@ -51,10 +51,16 @@ Duplikate).
 Momentanwerte (Temperatur, Feuchte, Druck, Wind, Strahlung) sind über `mean/min/max`
 **unkritisch** — nur `sum` auf intervall-/zählerartigen Serien ist gefährlich.
 
-**Regel:** Mengen (Regen, Verdunstung, Windweg) immer aus dem stationseigenen **Tagesakkumulator**
+**Regel:** Mengen (Regen, Verdunstung) immer aus dem stationseigenen **Tagesakkumulator**
 ableiten (`max`/Tag bzw. `difference(nonNegative)+sum`), nie aus rohen Intervallzählern. Der neue
 Feed schreibt zwar nur noch 1×/Intervall (kein Übersampling), doch der Akkumulator-Weg bleibt die
 robuste Standard-Lesart.
+
+> **Korrektur 01.12.2026:** Der **Windweg** gehört *nicht* in diese Aufzählung — für ihn gibt es
+> keinen Tagesakkumulator. `windweg` ist der Weg *pro Archiv-Intervall* (~5 min), ohne `_tag`-Suffix
+> und ohne `state_class`. Hier ist die rohe **Summe** über den Zeitraum die richtige Lesart, ohne
+> `difference` und damit ohne `rainCounter`. Belegt am 30.11.2026: Summe 20,52 km gegen ein Maximum
+> von 0,38 km. Der Katalog führte ihn bis dahin als „Windweg (Tag)" mit `max`/`1d`.
 
 ## 4. Evapotranspiration (ET): aus `evapotranspiration_tag` (wie Regen)
 

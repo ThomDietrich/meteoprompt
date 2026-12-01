@@ -122,7 +122,15 @@ const BASE_CATALOG: CatalogEntry[] = [
   entry("wind_gust_daily_max", "boengeschwindigkeit_tagesmaximum", "km/h", "Tages-Böenmaximum", ["stärkste böe", "staerkste boee", "böenmaximum", "boeenmaximum", "sturm", "peak gust", "max gust"], "max", "1d", "bars", "wind"),
   entry("wind_direction", "windrichtung", "°", "Windrichtung", ["windrichtung", "richtung", "wind direction"], "mean", "1h", "windrose", "wind"),
   entry("wind_gust_direction", "boenrichtung", "°", "Windböen-Richtung", ["böenrichtung", "boeenrichtung", "boenrichtung", "gust direction"], "mean", "1h", "windrose", "wind"),
-  entry("wind_run", "windweg", "km", "Windweg (Tag)", ["windweg", "wind run"], "max", "1d", "bars", "wind"),
+  // `windweg` ist ein INTERVALLWERT (der Weg eines ~5-Minuten-Archivintervalls),
+  // kein Tagesakkumulator: die Entity trägt kein `_tag`-Suffix und keine
+  // `state_class`, anders als regen_tag / sonnenscheindauer_tag. Also `sum` —
+  // und bewusst KEIN rainCounter, denn das Flag würde den Wert vorher
+  // differenzieren. Gemessen am 30.11.2026: Summe 20,52 km gegen ein Maximum
+  // von 0,38 km; mit `max` zeigte das Diagramm die stärksten fünf Minuten des
+  // Tages statt der Tagesstrecke. Label ohne "(Tag)" aus demselben Grund, aus
+  // dem die Akkumulatoren keines tragen: der Zeitraum kommt aus dem Fenster.
+  entry("wind_run", "windweg", "km", "Windweg", ["windweg", "wind run"], "sum", "1d", "bars", "wind"),
 
   // ── Niederschlag ────────────────────────────────────────────────────────
   entry("rainfall", "regen_tag", "mm", "Niederschlag (Regenmenge)", ["regen", "niederschlag", "regenmenge", "rain", "rainfall"], "sum", "1d", "bars", "niederschlag", true),

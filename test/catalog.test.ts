@@ -58,3 +58,27 @@ describe("Luftdruck (QFE / QFF / QNH)", () => {
     );
   });
 });
+
+// ── Mengen: Intervallwert gegen Tagesakkumulator (spec-19 ②) ───────────
+
+describe("Mengen-Serien", () => {
+  it("windweg wird roh summiert — Intervallwert, kein Zähler", () => {
+    const run = getByKey("wind_run");
+    expect(run?.entityId).toBe("garten_ventus_w830_windweg");
+    expect(run?.defaultAggregation).toBe("sum");
+    // rainCounter würde difference(nonNegative) davorsetzen — falsch für eine
+    // Reihe, die den Weg eines Intervalls schon fertig enthält.
+    expect(run?.rainCounter).toBeUndefined();
+    // "(Tag)" würde einen Tageswert behaupten; der Zeitraum kommt aus dem Fenster.
+    expect(run?.labelDe).toBe("Windweg");
+  });
+
+  it("die echten Tagesakkumulatoren behalten ihr Zähler-Flag", () => {
+    for (const key of ["rainfall", "sunshine_duration", "evapotranspiration"]) {
+      const cat = getByKey(key);
+      expect(cat?.defaultAggregation, key).toBe("sum");
+      expect(cat?.rainCounter, key).toBe(true);
+      expect(cat?.entityId, key).toMatch(/_tag$/);
+    }
+  });
+});

@@ -277,6 +277,9 @@ zugesagt wird. Beides ist jetzt belegt: ETag über 6 Sekunden identisch, zweiter
 > Die Kennwert-Kachel „Luftfeuchte" dürfte derzeit „—" zeigen (gleiches 6-h-Fenster), und der
 > Katalog führt `windweg` als „Windweg (Tag)" mit `max`/`1d` — das zeigt im Diagramm das stärkste
 > Intervall des Tages, nicht den Tages-Windweg.
+>
+> **Erledigt am 01.12.2026** in [spec-19](./iterations/2026-12-01_spec-19_messwert-robustheit.md):
+> das 6-h-Fenster per zweistufigem Abruf (①), der Windweg per `sum` statt `max` (②).
 
 Dazu ein dritter Befund aus der Datenbank: **„Regen heute" wäre an jedem trockenen Tag `null`
 gewesen.** Der Mitternachts-Reset des Tagesakkumulators wird genau einmal geschrieben, danach
